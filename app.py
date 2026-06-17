@@ -9,6 +9,7 @@ Press Ctrl+C (or close the window) to stop.
 from __future__ import annotations
 
 import os
+import matplotlib
 import sys
 import webbrowser
 from pathlib import Path
