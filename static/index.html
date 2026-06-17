@@ -2823,8 +2823,49 @@
         delete clone.id;
         return clone;
       });
+      state.clipboardType = "shapes";
       if (cut) {
         deleteShape(shapes);
+      }
+    }
+
+    function copySelectedTables(cut = false) {
+      if (!state.project) return;
+      
+      // Get selected table IDs - use selectedTableIds array if available, otherwise use selectedTableId
+      const tableIds = (state.selectedTableIds && state.selectedTableIds.length > 0)
+        ? state.selectedTableIds
+        : (state.selectedTableId !== null ? [Number(state.selectedTableId)] : []);
+      
+      if (tableIds.length === 0) return;
+      
+      // Gather all selected tables
+      const tables = tableIds
+        .map(id => state.project.tables.find(t => Number(t.id) === id))
+        .filter(Boolean);
+      
+      if (tables.length === 0) return;
+      
+      // Deep-clone tables with columns and indexes, but without IDs
+      state.clipboard = tables.map(table => {
+        const clone = JSON.parse(JSON.stringify(table));
+        delete clone.id;
+        
+        // Remove IDs from columns and indexes
+        if (clone.columns) {
+          clone.columns.forEach(col => delete col.id);
+        }
+        if (clone.indexes) {
+          clone.indexes.forEach(idx => delete idx.id);
+        }
+        
+        return clone;
+      });
+      
+      state.clipboardType = "tables";
+      
+      if (cut) {
+        tableIds.forEach(id => deleteTable(id));
       }
     }
 
@@ -2873,6 +2914,42 @@
 
       state.selectedShapeIds = newIds;
       state.selectedTableId = null;
+      state.selectedRelId = null;
+      markDirty();
+      renderAll();
+      renderInspector();
+    }
+
+    async function pasteTables() {
+      if (!state.project || !state.clipboard || state.clipboard.length === 0) return;
+
+      const newTableIds = [];
+      for (const tableTemplate of state.clipboard) {
+        // Create a new table with offset position to avoid overlap
+        const tableData = { ...tableTemplate };
+        tableData.x = (tableTemplate.x || 120) + 60;
+        tableData.y = (tableTemplate.y || 120) + 60;
+        
+        // Update project with the new table
+        const updatedProject = { ...state.project };
+        updatedProject.tables = [...(updatedProject.tables || [])];
+        updatedProject.tables.push(tableData);
+        
+        const response = await api(`/api/projects/${state.project.id}`, {
+          method: "PUT",
+          body: JSON.stringify(updatedProject)
+        });
+        
+        if (response.ok) {
+          const projectData = await response.json();
+          state.project = projectData;
+          const newest = projectData.tables[projectData.tables.length - 1];
+          if (newest) newTableIds.push(Number(newest.id));
+        }
+      }
+
+      state.selectedTableId = newTableIds.length > 0 ? newTableIds[0] : null;
+      state.selectedShapeIds = [];
       state.selectedRelId = null;
       markDirty();
       renderAll();
@@ -2930,26 +3007,45 @@
           }
         }
 
-        // Copy / Cut / Paste shapes
-        if ((event.ctrlKey || event.metaKey) && state.selectedShapeIds.length > 0 && event.key === "c") {
+        // Copy / Cut / Paste shapes and tables
+        if ((event.ctrlKey || event.metaKey) && event.key === "c") {
           // Don't intercept if user is typing in an input
           if (document.activeElement && (document.activeElement.tagName === "INPUT" || document.activeElement.tagName === "TEXTAREA")) return;
           event.preventDefault();
-          copySelectedShapes(false);
+          const hasShapes = state.selectedShapeIds.length > 0;
+          const hasTables = (state.selectedTableIds && state.selectedTableIds.length > 0) || state.selectedTableId !== null;
+          if (hasShapes) {
+            copySelectedShapes(false);
+          } else if (hasTables) {
+            copySelectedTables(false);
+          }
         }
-        if ((event.ctrlKey || event.metaKey) && state.selectedShapeIds.length > 0 && event.key === "x") {
+        if ((event.ctrlKey || event.metaKey) && event.key === "x") {
           if (document.activeElement && (document.activeElement.tagName === "INPUT" || document.activeElement.tagName === "TEXTAREA")) return;
           event.preventDefault();
-          copySelectedShapes(true);
+          const hasShapes = state.selectedShapeIds.length > 0;
+          const hasTables = (state.selectedTableIds && state.selectedTableIds.length > 0) || state.selectedTableId !== null;
+          if (hasShapes) {
+            copySelectedShapes(true);
+          } else if (hasTables) {
+            copySelectedTables(true);
+          }
         }
         if ((event.ctrlKey || event.metaKey) && state.clipboard && state.clipboard.length > 0 && event.key === "v") {
           if (document.activeElement && (document.activeElement.tagName === "INPUT" || document.activeElement.tagName === "TEXTAREA")) return;
           event.preventDefault();
-          pasteShapes();
+          if (state.clipboardType === "tables") {
+            pasteTables();
+          } else {
+            pasteShapes();
+          }
         }
 
         // Draw mode shortcuts
         if (!event.ctrlKey && !event.metaKey && !event.altKey) {
+          // Don't intercept if user is typing in an input
+          if (document.activeElement && (document.activeElement.tagName === "INPUT" || document.activeElement.tagName === "TEXTAREA")) return;
+          
           if (event.key === "r" || event.key === "R") {
             event.preventDefault();
             startDraw(state.drawMode === "rectangle" ? null : "rectangle");
