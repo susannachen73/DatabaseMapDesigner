@@ -1,0 +1,28 @@
+{
+  "mcpServers": {
+    "database-map-designer": {
+      "type": "stdio",
+      "command": "python",
+      "args": [
+        "${workspaceFolder}/mcp_server.py"
+      ],
+      "tools": [
+        "list_projects",
+        "get_project",
+        "validate_project",
+        "create_project",
+        "save_project",
+        "upsert_table",
+        "delete_table",
+        "upsert_column",
+        "delete_column",
+        "upsert_relationship",
+        "delete_relationship",
+        "export_json",
+        "export_sql",
+        "export_pdf",
+        "get_ef_core_export_context"
+      ]
+    }
+  }
+}

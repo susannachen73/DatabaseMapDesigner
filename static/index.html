@@ -1,0 +1,3342 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Database Map Designer</title>
+  <style>
+    :root {
+      --bg: #0a0a14;
+      --panel: rgba(255,255,255,.055);
+      --panel2: rgba(255,255,255,.085);
+      --line: rgba(255,255,255,.12);
+      --text: #e8e8f0;
+      --muted: #8e90ad;
+      --teal: #14a4ab;
+      --purple: #7b2d8b;
+      --gold: #d8a23a;
+      --red: #e15b64;
+      --green: #4cc38a;
+      --highlight: #f5a623;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      overflow: hidden;
+      color: var(--text);
+      font-family: "Segoe UI", Inter, Arial, sans-serif;
+      background:
+        radial-gradient(circle at 15% 10%, rgba(20,164,171,.18), transparent 26rem),
+        radial-gradient(circle at 88% 18%, rgba(123,45,139,.22), transparent 28rem),
+        linear-gradient(135deg, #0a0a14, #12122a);
+    }
+    button, input, select, textarea {
+      font: inherit;
+    }
+    button {
+      border: 1px solid var(--line);
+      border-radius: 8px;
+      color: var(--text);
+      background: var(--panel2);
+      padding: 8px 10px;
+      cursor: pointer;
+    }
+    button:hover { border-color: rgba(20,164,171,.65); }
+    button.primary { background: linear-gradient(135deg, #0d7377, #14a4ab); border: none; font-weight: 700; }
+    button.danger { color: #ffdadd; border-color: rgba(225,91,100,.45); }
+    input, select, textarea {
+      width: 100%;
+      border: 1px solid var(--line);
+      border-radius: 8px;
+      color: var(--text);
+      background: rgba(0,0,0,.45);
+      padding: 8px 9px;
+      outline: none;
+    }
+    select option {
+      background: #1a1a2e;
+      color: #e8e8f0;
+    }
+    select option:checked {
+      background: linear-gradient(#14a4ab, #14a4ab);
+      background-color: #14a4ab !important;
+      color: white;
+    }
+    textarea { min-height: 68px; resize: vertical; }
+    label { display: grid; gap: 5px; color: var(--muted); font-size: 12px; }
+    .app {
+      display: grid;
+      grid-template-columns: 250px 1fr 310px;
+      grid-template-rows: 54px 1fr;
+      height: 100vh;
+    }
+    header {
+      grid-column: 1 / 4;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 8px 12px;
+      border-bottom: 1px solid var(--line);
+      background: rgba(10,10,20,.72);
+      backdrop-filter: blur(16px);
+    }
+    .brand { font-size: 16px; font-weight: 800; margin-right: 4px; }
+    .header-actions { margin-left: auto; display: flex; gap: 8px; align-items: center; }
+    aside, .inspector {
+      overflow: auto;
+      padding: 12px;
+      background: rgba(10,10,20,.55);
+      border-right: 1px solid var(--line);
+      backdrop-filter: blur(18px);
+    }
+    .inspector { border-left: 1px solid var(--line); border-right: none; }
+    .inspector {
+      scrollbar-width: thin;
+      scrollbar-color: rgba(20,164,171,.55) rgba(255,255,255,.045);
+    }
+    .inspector::-webkit-scrollbar {
+      width: 10px;
+    }
+    .inspector::-webkit-scrollbar-track {
+      background: rgba(255,255,255,.035);
+      border-left: 1px solid rgba(255,255,255,.055);
+    }
+    .inspector::-webkit-scrollbar-thumb {
+      background: linear-gradient(180deg, rgba(20,164,171,.7), rgba(123,45,139,.62));
+      border: 2px solid rgba(10,10,20,.9);
+      border-radius: 999px;
+    }
+    .inspector::-webkit-scrollbar-thumb:hover {
+      background: linear-gradient(180deg, rgba(24,186,194,.9), rgba(139,58,154,.82));
+    }
+    .section { margin-bottom: 16px; }
+    .section h2 {
+      margin: 0 0 10px;
+      font-size: 12px;
+      color: var(--muted);
+      text-transform: uppercase;
+      letter-spacing: .08em;
+    }
+    .row { display: flex; gap: 8px; align-items: center; }
+    .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+    .list { display: grid; gap: 7px; }
+    .item {
+      padding: 9px;
+      border: 1px solid var(--line);
+      border-radius: 8px;
+      background: var(--panel);
+      cursor: pointer;
+    }
+    .item.active { border-color: var(--teal); box-shadow: 0 0 0 1px rgba(20,164,171,.25) inset; }
+    .item small { display: block; color: var(--muted); margin-top: 3px; }
+    main {
+      position: relative;
+      overflow: hidden;
+    }
+    .toolbar {
+      position: absolute;
+      top: 12px;
+      left: 12px;
+      z-index: 5;
+      display: flex;
+      gap: 8px;
+      align-items: center;
+      padding: 7px;
+      border: 1px solid var(--line);
+      border-radius: 8px;
+      background: rgba(10,10,20,.78);
+      backdrop-filter: blur(12px);
+    }
+    .canvas-wrap {
+      position: absolute;
+      inset: 0;
+      overflow: auto;
+      cursor: grab;
+      scrollbar-width: none;
+      -ms-overflow-style: none;
+    }
+    .canvas-wrap::-webkit-scrollbar { display: none; }
+    .canvas-wrap:active { cursor: grabbing; }
+    .canvas-wrap.connecting { cursor: crosshair; }
+    .canvas {
+      position: relative;
+      width: 100000px;
+      height: 100000px;
+      transform-origin: 0 0;
+      background-image:
+        linear-gradient(rgba(255,255,255,.055) 1px, transparent 1px),
+        linear-gradient(90deg, rgba(255,255,255,.055) 1px, transparent 1px);
+      background-size: 32px 32px;
+    }
+    svg.lines {
+      position: absolute;
+      inset: 0;
+      width: 100000px;
+      height: 100000px;
+      overflow: visible;
+      pointer-events: none;
+    }
+    .table-card {
+      position: absolute;
+      min-width: 430px;
+      border: 1px solid rgba(255,255,255,.16);
+      border-radius: 8px;
+      background: rgba(18,18,42,.94);
+      box-shadow: 0 16px 40px rgba(0,0,0,.28);
+      overflow: hidden;
+    }
+    .table-card.selected { outline: 2px solid var(--teal); }
+    .table-card.multi-selected { outline: 2px solid var(--highlight); }
+    .table-card.connected { outline: 2px solid var(--gold); }
+    .table-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+      padding: 8px 10px;
+      border-left: 5px solid var(--teal);
+      background: rgba(255,255,255,.055);
+      cursor: move;
+    }
+    .table-name { font-weight: 800; overflow-wrap: anywhere; }
+    .group { color: var(--muted); font-size: 11px; }
+    .columns { display: grid; padding: 6px; gap: 4px; }
+    .column {
+      display: grid;
+      grid-template-columns: 12px minmax(92px, 1fr) minmax(118px, 1.05fr) repeat(5, 20px) 12px;
+      gap: 6px;
+      align-items: center;
+      padding: 4px 5px;
+      border: 1px solid rgba(255,255,255,.08);
+      border-radius: 7px;
+      background: rgba(255,255,255,.035);
+      font-size: 13px;
+    }
+    .column.header-row {
+      color: var(--muted);
+      background: transparent;
+      border-color: transparent;
+      font-size: 10px;
+      font-weight: 800;
+      text-transform: uppercase;
+    }
+    .column input, .column select {
+      min-width: 0;
+      height: 25px;
+      padding: 3px 6px;
+      border-radius: 6px;
+      font-size: 11px;
+    }
+    .column input[type="checkbox"] {
+      width: 13px;
+      height: 13px;
+      justify-self: center;
+      accent-color: var(--teal);
+    }
+    .port {
+      width: 11px;
+      height: 11px;
+      border: 2px solid rgba(255,255,255,.68);
+      border-radius: 50%;
+      background: rgba(10,10,20,.95);
+      cursor: crosshair;
+      transition: transform .12s ease, background .12s ease, border-color .12s ease;
+    }
+    .port:hover, .port.active {
+      transform: scale(1.25);
+      border-color: var(--teal);
+      background: var(--teal);
+    }
+    .port.in { justify-self: start; }
+    .port.out { justify-self: end; }
+    .table-tools {
+      display: flex;
+      gap: 6px;
+      padding: 6px;
+      border-top: 1px solid rgba(255,255,255,.08);
+    }
+    .table-tools button {
+      padding: 4px 7px;
+      font-size: 11px;
+    }
+    .badges { display: flex; flex-wrap: wrap; gap: 4px; justify-content: flex-end; }
+    .badge {
+      border-radius: 999px;
+      padding: 2px 5px;
+      color: #fff;
+      background: rgba(255,255,255,.16);
+      font-size: 10px;
+      font-weight: 800;
+    }
+    .pk { background: var(--gold); color: #1b1405; }
+    .fk { background: var(--purple); }
+    .uq { background: var(--green); color: #06160e; }
+    .idx { background: var(--teal); }
+    .null { background: rgba(255,255,255,.16); color: var(--muted); }
+    .resize {
+      position: absolute;
+      right: 0;
+      bottom: 0;
+      width: 15px;
+      height: 15px;
+      cursor: nwse-resize;
+      background: linear-gradient(135deg, transparent 50%, rgba(255,255,255,.35) 50%);
+    }
+    .mini {
+      position: absolute;
+      right: 12px;
+      bottom: 12px;
+      width: 150px;
+      height: 100px;
+      border: 1px solid var(--line);
+      border-radius: 8px;
+      background: rgba(10,10,20,.78);
+      overflow: hidden;
+    }
+    .mini-dot {
+      position: absolute;
+      border-radius: 2px;
+      background: var(--teal);
+      opacity: .8;
+    }
+    .issues { display: grid; gap: 7px; }
+    .issue {
+      padding: 8px;
+      border-radius: 8px;
+      border: 1px solid var(--line);
+      background: var(--panel);
+      color: var(--muted);
+      font-size: 12px;
+    }
+    .issue.error { border-color: rgba(225,91,100,.55); color: #ffdadd; }
+    .issue.warning { border-color: rgba(216,162,58,.55); color: #ffe7b3; }
+    .column-editor {
+      display: grid;
+      gap: 7px;
+      padding: 9px;
+      border: 1px solid var(--line);
+      border-radius: 8px;
+      background: rgba(255,255,255,.04);
+      margin-bottom: 8px;
+    }
+    .checks { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
+    .checks label { display: flex; align-items: center; gap: 5px; font-size: 11px; }
+    .checks input { width: auto; }
+    .modal-backdrop {
+      position: fixed;
+      inset: 0;
+      z-index: 50;
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 24px;
+      background: rgba(2,2,10,.68);
+      backdrop-filter: blur(12px);
+    }
+    .modal-backdrop.open { display: flex; }
+    .modal {
+      width: min(520px, 100%);
+      border: 1px solid rgba(255,255,255,.14);
+      border-radius: 10px;
+      background: rgba(18,18,42,.98);
+      box-shadow: 0 24px 80px rgba(0,0,0,.45);
+      overflow: hidden;
+    }
+    .modal header {
+      display: block;
+      padding: 14px 16px;
+      border-bottom: 1px solid var(--line);
+      background: rgba(255,255,255,.055);
+    }
+    .modal h3 { margin: 0; font-size: 17px; }
+    .modal-body {
+      display: grid;
+      gap: 12px;
+      padding: 16px;
+    }
+    .modal-body p { margin: 0; color: var(--muted); line-height: 1.45; }
+    .modal-actions {
+      display: flex;
+      justify-content: flex-end;
+      gap: 8px;
+      padding: 12px 16px 16px;
+    }
+    @media (max-width: 1000px) {
+      .app { grid-template-columns: 230px 1fr; }
+      .inspector { display: none; }
+      header { grid-column: 1 / 3; }
+    }
+    #conn-tooltip {
+      position: fixed;
+      display: none;
+      pointer-events: none;
+      z-index: 9999;
+      background: rgba(10,10,20,.92);
+      border: 1px solid rgba(20,164,171,.65);
+      border-radius: 8px;
+      padding: 7px 13px;
+      font-size: 13px;
+      font-weight: 600;
+      color: var(--text);
+      white-space: nowrap;
+      box-shadow: 0 4px 18px rgba(0,0,0,.55), 0 0 0 1px rgba(20,164,171,.18);
+      backdrop-filter: blur(10px);
+      transform: translate(14px, -50%);
+    }
+    #conn-tooltip .arrow { color: var(--teal); margin: 0 6px; }
+    .shape-element {
+      position: absolute;
+      border: 2px solid var(--teal);
+      background: rgba(20, 164, 171, 0.1);
+      pointer-events: auto;
+      cursor: move;
+      transition: all 0.1s ease;
+    }
+    .shape-element:hover {
+      border-color: var(--highlight);
+    }
+    .shape-element.selected {
+      outline: 2px dashed var(--teal);
+      outline-offset: 3px;
+    }
+    .draw-preview {
+      position: absolute;
+      border: 2px dashed var(--highlight);
+      background: rgba(245, 166, 35, 0.05);
+      pointer-events: none;
+    }
+    .shape-grip {
+      opacity: 0;
+      transition: opacity 0.1s;
+      z-index: 10000 !important;
+    }
+    .shape-element:hover .shape-grip,
+    .shape-element.selected .shape-grip {
+      opacity: 1;
+    }
+    .shape-grip:hover {
+      background: var(--highlight) !important;
+      box-shadow: 0 0 8px rgba(245, 166, 35, 0.6);
+    }
+    .polygon-editor {
+      position: absolute;
+      pointer-events: all;
+    }
+    .polygon-point {
+      position: absolute;
+      width: 10px;
+      height: 10px;
+      background: #14a4ab;
+      border: 2px solid #fff;
+      border-radius: 50%;
+      cursor: move;
+      pointer-events: all;
+      box-shadow: 0 0 6px rgba(20, 164, 171, 0.6);
+    }
+    .polygon-point:hover {
+      background: var(--highlight);
+      box-shadow: 0 0 10px rgba(245, 166, 35, 0.8);
+    }
+    input[data-shape-edit] {
+      font-size: inherit;
+      padding: 4px;
+      border: 2px solid var(--teal);
+      background: rgba(0,0,0,0.5);
+    }
+    .box-select-overlay {
+      position: absolute;
+      pointer-events: none;
+      z-index: 1001;
+      border: 1.5px dashed var(--highlight);
+      background: rgba(245, 166, 35, 0.06);
+    }
+    .shape-inspector label { display: flex; flex-direction: column; gap: 3px; font-size: 12px; color: var(--muted); margin-bottom: 8px; }
+    .shape-inspector input[type=color] { width: 100%; height: 28px; border: none; background: none; cursor: pointer; padding: 0; }
+    .shape-inspector input[type=number], .shape-inspector select { width: 100%; padding: 4px 6px; background: var(--surface); border: 1px solid var(--border); color: var(--text); border-radius: 4px; font-size: 13px; }
+    .shape-inspector .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+    .shape-inspector .grid3 { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 6px; }
+    .si-field { display: flex; flex-direction: column; gap: 3px; margin-bottom: 8px; }
+    .si-label { font-size: 11px; color: var(--muted); font-weight: 500; }
+    .si-color-row { display: flex; align-items: center; gap: 6px; }
+    .si-color-row input[type=color] { flex: 0 0 36px; height: 28px; width: 36px; border: none; background: none; cursor: pointer; padding: 0; border-radius: 3px; }
+    .si-color-row input[type=range] { flex: 1; min-width: 0; cursor: pointer; }
+    .si-color-row input[type=number] { flex: 0 0 46px; width: 46px; padding: 2px 4px; font-size: 12px; background: var(--surface); border: 1px solid var(--border); color: var(--text); border-radius: 4px; text-align: right; }
+    .si-color-row span { font-size: 11px; color: var(--muted); }
+    .leader-list { display: flex; flex-direction: column; gap: 4px; margin: 6px 0; }
+    .leader-item { display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--muted); }
+    .leader-item button { padding: 2px 6px; font-size: 11px; }
+  </style>
+</head>
+<body>
+  <div class="app">
+    <header>
+      <div class="brand">Database Map Designer</div>
+      <select id="projectSelect"></select>
+      <button class="primary" id="newProjectBtn">New</button>
+      <button id="saveBtn">Save</button>
+      <button class="danger" id="deleteProjectBtn" title="Delete current project">Delete</button>
+      <div class="header-actions">
+        <button id="exportJsonBtn">JSON</button>
+        <button id="importJsonBtn">Import</button>
+        <button id="exportSqlBtn">MySQL</button>
+        <button id="exportPdfBtn">PDF</button>
+        <button id="exportSvgBtn">Image</button>
+      </div>
+    </header>
+
+    <aside>
+      <div class="section">
+        <h2>Schema</h2>
+        <input id="searchInput" placeholder="Search tables or columns">
+      </div>
+      <div class="section">
+        <button class="primary" id="addTableBtn">Add Table</button>
+      </div>
+      <div class="section">
+        <h2>Outline</h2>
+        <div class="list" id="outline"></div>
+      </div>
+      <div class="section">
+        <h2>Validation</h2>
+        <div class="issues" id="issues"></div>
+      </div>
+    </aside>
+
+    <main>
+      <div class="toolbar">
+        <button id="zoomOutBtn">-</button>
+        <span id="zoomLabel">100%</span>
+        <button id="zoomInBtn">+</button>
+        <button id="fitBtn">Fit</button>
+        <button id="addRelationshipBtn">Connect</button>
+        <span style="border-left: 1px solid var(--line); margin: 0 8px;"></span>
+        <button id="drawRectBtn" title="Draw Rectangle (R)">▭</button>
+        <button id="drawEllipseBtn" title="Draw Ellipse (E)">◯</button>
+        <button id="drawPolygonBtn" title="Draw Polygon (P)">★</button>
+        <button id="drawLineBtn" title="Draw Line (L)">−</button>
+        <button id="drawPolylineBtn" title="Draw Polyline (Y)">∿</button>
+        <button id="drawTextBtn" title="Draw Text (T)">T</button>
+      </div>
+      <div class="canvas-wrap" id="canvasWrap">
+        <div class="canvas" id="canvas">
+          <svg class="lines" id="lines"></svg>
+        </div>
+      </div>
+      <div class="mini" id="minimap"></div>
+    </main>
+
+    <section class="inspector">
+      <div class="section">
+        <h2>Project</h2>
+        <label>Name <input id="projectName"></label>
+        <label>Description <textarea id="projectDescription"></textarea></label>
+        <label>Dialect <select id="projectDialect"><option value="mysql">MySQL</option><option value="generic">Generic SQL</option></select></label>
+      </div>
+      <div class="section" id="tableInspector"></div>
+      <div class="section">
+        <h2>Relationships</h2>
+        <div class="list" id="relationships"></div>
+      </div>
+    </section>
+  </div>
+
+  <input id="fileInput" type="file" accept="application/json" hidden>
+  <div class="modal-backdrop" id="modalBackdrop" aria-hidden="true"></div>
+
+  <script src="shape-tools.js"></script>
+  <script>
+    const $ = (id) => document.getElementById(id);
+    const DEFAULT_TABLE_WIDTH = 460;
+    const MIN_TABLE_WIDTH = 430;
+    const MIN_TABLE_HEIGHT = 172;
+    const COLUMN_ROW_HEIGHT = 35;
+    const PLANE_SIZE = 100000;
+    const PLANE_ORIGIN = PLANE_SIZE / 2;
+    const VIEWPORT_PADDING = 160;
+    const MIN_ZOOM = 0.01;
+    const MAX_ZOOM = 2.25;
+    const PDF_PAPER_OPTIONS = [
+      { value: "letter", label: "Letter (8.5 x 11 in)", width: "8.5in", height: "11in", pxWidth: 816, pxHeight: 1056 },
+      { value: "legal", label: "Legal (8.5 x 14 in)", width: "8.5in", height: "14in", pxWidth: 816, pxHeight: 1344 },
+      { value: "tabloid", label: "Tabloid (11 x 17 in)", width: "11in", height: "17in", pxWidth: 1056, pxHeight: 1632 },
+      { value: "arch_d", label: "ARCH D (24 x 36 in)", width: "24in", height: "36in", pxWidth: 2304, pxHeight: 3456 },
+      { value: "arch_e", label: "ARCH E (36 x 48 in)", width: "36in", height: "48in", pxWidth: 3456, pxHeight: 4608 },
+      { value: "a3", label: "A3 (297 x 420 mm)", width: "297mm", height: "420mm", pxWidth: 1123, pxHeight: 1587 },
+      { value: "a2", label: "A2 (420 x 594 mm)", width: "420mm", height: "594mm", pxWidth: 1587, pxHeight: 2245 },
+      { value: "a1", label: "A1 (594 x 841 mm)", width: "594mm", height: "841mm", pxWidth: 2245, pxHeight: 3179 },
+      { value: "a0", label: "A0 (841 x 1189 mm)", width: "841mm", height: "1189mm", pxWidth: 3179, pxHeight: 4494 }
+    ];
+    const state = {
+      projects: [],
+      project: null,
+      selectedTableId: null,
+      selectedTableIds: [],
+      selectedRelId: null,
+      selectedShapeId: null,
+      selectedShapeIds: [],  // NEW: support multi-select
+      zoom: 1,
+      connectMode: false,
+      connectionStart: null,
+      dragConnection: null,
+      drawMode: null,  // null, "rectangle", "ellipse", "polygon", "textbox"
+      drawStart: null,
+      drawPoints: [],
+      textEditingShapeId: null,
+      boxSelectStart: null,
+      boxSelectActive: false,
+      addingLeader: false,
+      dirty: false,
+      viewportReady: false,
+      clipboard: [],          // copied shape snapshots
+      cursorCanvasPos: null,  // last known canvas-space cursor position
+      types: ["INT", "BIGINT", "VARCHAR(255)", "TEXT", "DATE", "DATETIME", "TIMESTAMP", "DECIMAL(10,2)", "BOOLEAN", "JSON", "UUID"]
+    };
+    const tempId = () => -Math.floor(Math.random() * 1000000000);
+    const snap = (value) => Math.round(value / 16) * 16;
+    const tableById = (id) => state.project?.tables.find(t => Number(t.id) === Number(id));
+    const relById = (id) => state.project?.relationships.find(r => Number(r.id) === Number(id));
+    const columnById = (id) => {
+      for (const table of state.project?.tables || []) {
+        const column = table.columns.find(c => Number(c.id) === Number(id));
+        if (column) return { table, column };
+      }
+      return null;
+    };
+    const isFkColumn = (columnId) => (state.project?.relationships || []).some(r => Number(r.source_column_id) === Number(columnId));
+
+    function openModal({ title, message = "", fields = [], confirmText = "OK", cancelText = "Cancel", danger = false, showCancel = true }) {
+      return new Promise(resolve => {
+        const backdrop = $("modalBackdrop");
+        const fieldHtml = fields.map(field => {
+          const value = escapeAttr(field.value ?? "");
+          if (field.type === "select") {
+            return `<label>${escapeHtml(field.label)}<select data-modal-field="${field.name}">${(field.options || []).map(option => {
+              const optionValue = typeof option === "string" ? option : option.value;
+              const optionLabel = typeof option === "string" ? option : option.label;
+              return `<option value="${escapeAttr(optionValue)}" ${String(optionValue) === String(field.value ?? "") ? "selected" : ""}>${escapeHtml(optionLabel)}</option>`;
+            }).join("")}</select></label>`;
+          }
+          if (field.type === "textarea") {
+            return `<label>${escapeHtml(field.label)}<textarea data-modal-field="${field.name}">${escapeHtml(field.value ?? "")}</textarea></label>`;
+          }
+          return `<label>${escapeHtml(field.label)}<input data-modal-field="${field.name}" value="${value}"></label>`;
+        }).join("");
+        backdrop.innerHTML = `
+          <div class="modal" role="dialog" aria-modal="true" aria-labelledby="modalTitle">
+            <header><h3 id="modalTitle">${escapeHtml(title)}</h3></header>
+            <div class="modal-body">
+              ${message ? `<p>${escapeHtml(message)}</p>` : ""}
+              ${fieldHtml}
+            </div>
+            <div class="modal-actions">
+              ${showCancel ? `<button data-modal-action="cancel">${escapeHtml(cancelText)}</button>` : ""}
+              <button class="${danger ? "danger" : "primary"}" data-modal-action="confirm">${escapeHtml(confirmText)}</button>
+            </div>
+          </div>
+        `;
+        const close = result => {
+          backdrop.classList.remove("open");
+          backdrop.setAttribute("aria-hidden", "true");
+          backdrop.innerHTML = "";
+          resolve(result);
+        };
+        backdrop.classList.add("open");
+        backdrop.setAttribute("aria-hidden", "false");
+        const firstField = backdrop.querySelector("[data-modal-field]");
+        const confirmButton = backdrop.querySelector("[data-modal-action='confirm']");
+        (firstField || confirmButton)?.focus();
+        backdrop.querySelector("[data-modal-action='confirm']").onclick = () => {
+          const values = {};
+          backdrop.querySelectorAll("[data-modal-field]").forEach(field => values[field.dataset.modalField] = field.value);
+          close({ ok: true, values });
+        };
+        backdrop.querySelector("[data-modal-action='cancel']")?.addEventListener("click", () => close({ ok: false, values: {} }));
+        backdrop.onclick = event => {
+          if (event.target === backdrop && showCancel) close({ ok: false, values: {} });
+        };
+        backdrop.onkeydown = event => {
+          if (event.key === "Escape" && showCancel) close({ ok: false, values: {} });
+          if (event.key === "Enter" && !event.target.matches("textarea")) {
+            event.preventDefault();
+            confirmButton.click();
+          }
+        };
+      });
+    }
+
+    async function modalMessage(title, message) {
+      await openModal({ title, message, showCancel: false, confirmText: "Close" });
+    }
+
+    async function modalConfirm(title, message, confirmText = "Delete") {
+      const result = await openModal({ title, message, confirmText, danger: true });
+      return result.ok;
+    }
+
+    async function modalPrompt(title, label, value = "", confirmText = "Save") {
+      const result = await openModal({ title, fields: [{ name: "value", label, value }], confirmText });
+      return result.ok ? result.values.value : null;
+    }
+
+    function tableHeightFor(table) {
+      const count = Math.max(1, table?.columns?.length || 0);
+      return Math.max(MIN_TABLE_HEIGHT, 116 + count * COLUMN_ROW_HEIGHT);
+    }
+
+    function ensureTableFitsControls(table) {
+      table.width = Math.max(Number(table.width) || DEFAULT_TABLE_WIDTH, MIN_TABLE_WIDTH);
+      table.height = Math.max(Number(table.height) || tableHeightFor(table), tableHeightFor(table));
+    }
+
+    function planeX(modelX) {
+      return PLANE_ORIGIN + Number(modelX || 0);
+    }
+
+    function planeY(modelY) {
+      return PLANE_ORIGIN + Number(modelY || 0);
+    }
+
+    function modelX(planeXValue) {
+      return Number(planeXValue || 0) - PLANE_ORIGIN;
+    }
+
+    function modelY(planeYValue) {
+      return Number(planeYValue || 0) - PLANE_ORIGIN;
+    }
+
+    function viewportCenterModel() {
+      const wrap = $("canvasWrap");
+      return {
+        x: modelX((wrap.scrollLeft + wrap.clientWidth / 2) / state.zoom),
+        y: modelY((wrap.scrollTop + wrap.clientHeight / 2) / state.zoom)
+      };
+    }
+
+    function projectBounds() {
+      if (!state.project?.tables?.length) {
+        return { minX: -320, minY: -220, maxX: 320, maxY: 220, width: 640, height: 440 };
+      }
+      state.project.tables.forEach(ensureTableFitsControls);
+      const minX = Math.min(...state.project.tables.map(t => Number(t.x) || 0));
+      const minY = Math.min(...state.project.tables.map(t => Number(t.y) || 0));
+      const maxX = Math.max(...state.project.tables.map(t => (Number(t.x) || 0) + (Number(t.width) || DEFAULT_TABLE_WIDTH)));
+      const maxY = Math.max(...state.project.tables.map(t => (Number(t.y) || 0) + tableHeightFor(t)));
+      return { minX, minY, maxX, maxY, width: Math.max(1, maxX - minX), height: Math.max(1, maxY - minY) };
+    }
+
+    async function api(path, options = {}) {
+      const response = await fetch(path, {
+        headers: { "Content-Type": "application/json", ...(options.headers || {}) },
+        ...options
+      });
+      if (!response.ok) throw new Error(await response.text());
+      return response;
+    }
+
+    async function init() {
+      console.log("🔧 init() starting");
+      const typeResponse = await api("/api/types");
+      state.types = (await typeResponse.json()).mysql;
+      console.log("✓ Types loaded");
+      await loadProjects();
+      console.log("✓ Projects loaded");
+      wireEvents();
+      console.log("✓ wireEvents() called - buttons should now be interactive");
+      if (!state.project) await createProject("Customer Orders Map");
+      console.log("✓ init() complete");
+    }
+
+    async function loadProjects(loadFirst = true) {
+      const response = await api("/api/projects");
+      state.projects = await response.json();
+      renderProjectSelect();
+      if (loadFirst && state.projects.length) await loadProject(state.projects[0].id);
+    }
+
+    async function createProject(name) {
+      const response = await api("/api/projects", {
+        method: "POST",
+        body: JSON.stringify({ name, description: "", dialect: "mysql" })
+      });
+      state.project = await response.json();
+      state.selectedTableId = null;
+      state.selectedRelId = null;
+      state.viewportReady = false;
+      await loadProjects(false);
+      renderAll();
+      fitCanvas();
+    }
+
+    async function loadProject(id) {
+      const response = await api(`/api/projects/${id}`);
+      state.project = await response.json();
+      state.selectedTableId = state.project.tables[0]?.id || null;
+      state.selectedRelId = null;
+      state.dirty = false;
+      state.viewportReady = false;
+      renderAll();
+      fitCanvas();
+      validate();
+    }
+
+    async function saveProject() {
+      if (!state.project) return;
+      state.project.name = $("projectName").value.trim() || "Untitled Database Map";
+      state.project.description = $("projectDescription").value;
+      state.project.dialect = $("projectDialect").value;
+      // Preserve local shape state — shapes are saved individually via PUT /shapes/{id}
+      // and may have pending or recently committed changes that shouldn't be overwritten
+      const localShapes = (state.project.shapes || []).map(s => ({...s}));
+      const response = await api(`/api/projects/${state.project.id}`, { method: "PUT", body: JSON.stringify(state.project) });
+      const oldSelected = state.selectedTableId;
+      state.project = await response.json();
+      if (oldSelected) {
+        const prior = state.project.tables.find(t => t.name === tableById(oldSelected)?.name);
+        state.selectedTableId = prior?.id || state.project.tables[0]?.id || null;
+      }
+      // Restore local shape values over server values to prevent race condition reset
+      if (localShapes.length > 0) {
+        const serverShapeMap = {};
+        for (const s of (state.project.shapes || [])) serverShapeMap[s.id] = s;
+        for (const local of localShapes) {
+          if (serverShapeMap[local.id]) Object.assign(serverShapeMap[local.id], local);
+        }
+      }
+      state.dirty = false;
+      await loadProjects(false);
+      renderAll();
+      validate();
+    }
+
+    async function deleteProject() {
+      if (!state.project) return;
+      const ok = await modalConfirm(
+        "Delete Project",
+        `Permanently delete "${state.project.name}" and all its tables and relationships?`,
+        "Delete"
+      );
+      if (!ok) return;
+      await api(`/api/projects/${state.project.id}`, { method: "DELETE" });
+      state.project = null;
+      state.selectedTableId = null;
+      state.dirty = false;
+      await loadProjects();
+      if (!state.project) renderAll();
+    }
+
+    function renderShape(canvas, shape) {
+      const elem = document.createElement("div");
+      const isSelected = state.selectedShapeIds.includes(Number(shape.id));
+      elem.className = `shape-element ${isSelected ? "selected" : ""}`;
+      elem.style.left = `${planeX(shape.x)}px`;
+      elem.style.top = `${planeY(shape.y)}px`;
+      elem.style.width = `${shape.width}px`;
+      elem.style.height = `${shape.height}px`;
+      elem.style.position = "absolute";
+      elem.style.zIndex = shape.z_index || 0;
+      elem.style.cursor = "move";
+      elem.dataset.shapeId = shape.id;
+      
+      const fixedSize = !!shape.stroke_fixed_size;
+      const effectiveStrokeWidth = fixedSize ? shape.stroke_width / state.zoom : shape.stroke_width;
+
+      if (shape.shape_type === "rectangle") {
+        const bStyle = shape.stroke_style || "solid";
+        elem.style.border = `${effectiveStrokeWidth}px ${bStyle} ${shape.color}`;
+        elem.style.background = shape.fill_color;
+        elem.style.borderRadius = "4px";
+      } else if (shape.shape_type === "ellipse") {
+        const bStyle = shape.stroke_style || "solid";
+        elem.style.border = `${effectiveStrokeWidth}px ${bStyle} ${shape.color}`;
+        elem.style.background = shape.fill_color;
+        elem.style.borderRadius = "50%";
+      } else if (shape.shape_type === "textbox") {
+        const borderStyle = shape.stroke_style || "solid";
+        elem.style.border = `${effectiveStrokeWidth}px ${borderStyle} ${shape.color}`;
+        elem.style.background = shape.fill_color;
+        elem.style.display = "flex";
+        elem.style.alignItems = "center";
+        elem.style.justifyContent = "center";
+        elem.style.color = shape.text_color || "#333333";
+        elem.style.fontSize = `${shape.font_size || 14}px`;
+        elem.style.padding = "8px";
+        elem.style.overflow = "hidden";
+        elem.style.whiteSpace = "pre-wrap";
+        elem.textContent = shape.text_content;
+        elem.style.userSelect = "none";
+        elem.style.cursor = "move";
+      } else if (shape.shape_type === "polygon") {
+        // For polygons, don't show the bounding box - only the filled polygon
+        elem.style.background = "transparent";
+        elem.style.border = "none";
+        elem.style.overflow = "visible";
+        elem.style.boxShadow = "none";
+        elem.dataset.isPolygon = "true";
+        
+        const points = shape.polygon_points || [];
+        if (points.length > 0) {
+          const dashArray = shape.stroke_style === "dashed" ? "8,5" : shape.stroke_style === "dotted" ? "2,4" : null;
+          const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+          svg.setAttribute("width", shape.width);
+          svg.setAttribute("height", shape.height);
+          svg.setAttribute("style", "position:absolute;top:0;left:0;overflow:visible;");
+          const polygon = document.createElementNS("http://www.w3.org/2000/svg", "polygon");
+          polygon.setAttribute("points", points.map(p => `${p[0]},${p[1]}`).join(" "));
+          polygon.setAttribute("fill", shape.fill_color);
+          polygon.setAttribute("stroke", shape.color);
+          polygon.setAttribute("stroke-width", fixedSize ? shape.stroke_width : shape.stroke_width);
+          if (fixedSize) polygon.setAttribute("vector-effect", "non-scaling-stroke");
+          if (dashArray) polygon.setAttribute("stroke-dasharray", dashArray);
+          polygon.style.pointerEvents = "auto";
+          svg.appendChild(polygon);
+          elem.appendChild(svg);
+        }
+      } else if (shape.shape_type === "line" || shape.shape_type === "polyline") {
+        // For lines and polylines, show only the stroke, no bounding box
+        elem.style.background = "transparent";
+        elem.style.border = "none";
+        elem.style.overflow = "visible";
+        elem.style.boxShadow = "none";
+        
+        const points = shape.polygon_points || [];
+        if (points.length >= 2) {
+          const dashArray = shape.stroke_style === "dashed" ? "8,5" : shape.stroke_style === "dotted" ? "2,4" : null;
+          const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+          svg.setAttribute("width", shape.width);
+          svg.setAttribute("height", shape.height);
+          svg.setAttribute("style", "position:absolute;top:0;left:0;overflow:visible;");
+          
+          if (shape.shape_type === "line") {
+            const line = document.createElementNS("http://www.w3.org/2000/svg", "line");
+            line.setAttribute("x1", points[0][0]);
+            line.setAttribute("y1", points[0][1]);
+            line.setAttribute("x2", points[1][0]);
+            line.setAttribute("y2", points[1][1]);
+            line.setAttribute("stroke", shape.color);
+            line.setAttribute("stroke-width", shape.stroke_width);
+            if (fixedSize) line.setAttribute("vector-effect", "non-scaling-stroke");
+            if (dashArray) line.setAttribute("stroke-dasharray", dashArray);
+            line.style.pointerEvents = "auto";
+            svg.appendChild(line);
+          } else {
+            const polyline = document.createElementNS("http://www.w3.org/2000/svg", "polyline");
+            polyline.setAttribute("points", points.map(p => `${p[0]},${p[1]}`).join(" "));
+            polyline.setAttribute("fill", "none");
+            polyline.setAttribute("stroke", shape.color);
+            polyline.setAttribute("stroke-width", shape.stroke_width);
+            if (fixedSize) polyline.setAttribute("vector-effect", "non-scaling-stroke");
+            if (dashArray) polyline.setAttribute("stroke-dasharray", dashArray);
+            polyline.style.pointerEvents = "auto";
+            svg.appendChild(polyline);
+          }
+          elem.appendChild(svg);
+        }
+      }
+
+      // Render leader lines for textbox
+      if (shape.shape_type === "textbox" && (shape.leaders || []).length > 0) {
+        const leaderSvg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+        leaderSvg.setAttribute("class", "leader-svg");
+        leaderSvg.setAttribute("style", "position:absolute;top:0;left:0;overflow:visible;pointer-events:none;width:1px;height:1px;");
+        const cx = shape.width / 2, cy = shape.height / 2;
+        for (const leader of shape.leaders) {
+          const lx = leader.x - shape.x, ly = leader.y - shape.y;
+          // Find edge intersection
+          const angle = Math.atan2(ly - cy, lx - cx);
+          const hw = shape.width / 2, hh = shape.height / 2;
+          let ex, ey;
+          const tanA = Math.tan(angle);
+          if (Math.abs(tanA) < hh / hw) {
+            ex = lx > cx ? cx + hw : cx - hw;
+            ey = cy + (ex - cx) * tanA;
+          } else {
+            ey = ly > cy ? cy + hh : cy - hh;
+            ex = cx + (ey - cy) / tanA;
+          }
+          const line = document.createElementNS("http://www.w3.org/2000/svg", "line");
+          line.setAttribute("x1", ex);
+          line.setAttribute("y1", ey);
+          line.setAttribute("x2", lx);
+          line.setAttribute("y2", ly);
+          line.setAttribute("stroke", shape.color);
+          line.setAttribute("stroke-width", shape.stroke_width);
+          line.setAttribute("marker-end", "url(#arrowhead)");
+          leaderSvg.appendChild(line);
+        }
+        elem.appendChild(leaderSvg);
+
+        // Leader endpoint grips when selected
+        if (isSelected) {
+          for (let i = 0; i < (shape.leaders || []).length; i++) {
+            const leader = shape.leaders[i];
+            const lx = leader.x - shape.x, ly = leader.y - shape.y;
+            const leaderGrip = document.createElement("div");
+            leaderGrip.className = "shape-grip polygon-point";
+            leaderGrip.dataset.leaderIdx = i;
+            leaderGrip.style.cssText = `position:absolute;width:10px;height:10px;background:#f5a623;border:2px solid #fff;border-radius:50%;pointer-events:auto;box-sizing:border-box;cursor:move;left:${lx - 5}px;top:${ly - 5}px;z-index:10;`;
+            leaderGrip.addEventListener("pointerdown", (e) => {
+              e.stopPropagation();
+              startLeaderDrag(shape, elem, i, e);
+            });
+            elem.appendChild(leaderGrip);
+          }
+        }
+      }
+      
+      // Add selection click handler with multi-select support
+      elem.addEventListener("click", (e) => {
+        e.stopPropagation();
+        // Single click to select (with Shift for multi-select)
+        if (e.shiftKey) {
+          // Toggle selection with Shift
+          const idx = state.selectedShapeIds.indexOf(Number(shape.id));
+          if (idx >= 0) {
+            state.selectedShapeIds.splice(idx, 1);
+          } else {
+            state.selectedShapeIds.push(Number(shape.id));
+          }
+          state.selectedTableId = null;
+          state.selectedRelId = null;
+          state.drawMode = null;
+          renderCanvas();
+          renderInspector();
+        } else {
+          // For single-click, delay renderCanvas slightly to let dblclick fire first
+          const shapeId = Number(shape.id);
+          state.selectedShapeIds = [shapeId];
+          state.selectedTableId = null;
+          state.selectedRelId = null;
+          state.drawMode = null;
+          // Use a short delay — if dblclick fires, it will cancel this
+          clearTimeout(elem._clickTimer);
+          elem._clickTimer = setTimeout(() => { renderCanvas(); renderInspector(); }, 220);
+        }
+      });
+
+      // Add double-click handler for textbox editing
+      if (shape.shape_type === "textbox") {
+        elem.addEventListener("dblclick", (e) => {
+          e.stopPropagation();
+          e.preventDefault();
+          // Cancel the pending single-click renderCanvas
+          clearTimeout(elem._clickTimer);
+          // Shape is already selected from first click (state updated), just start edit
+          // Find fresh element if renderCanvas already ran, otherwise use current
+          const currentElem = document.contains(elem)
+            ? elem
+            : $("canvas").querySelector(`[data-shape-id="${shape.id}"]`);
+          if (currentElem && !currentElem.querySelector("[data-shape-edit]")) {
+            startTextEdit(shape, currentElem);
+          } else if (!document.contains(elem)) {
+            // renderCanvas ran before dblclick, find fresh elem and start edit
+            renderCanvas();
+            requestAnimationFrame(() => {
+              const freshElem = $("canvas").querySelector(`[data-shape-id="${shape.id}"]`);
+              if (freshElem) startTextEdit(shape, freshElem);
+            });
+          }
+        });
+      }
+
+      // Add move handler for selected shapes
+      elem.addEventListener("pointerdown", (e) => {
+        if (isSelected) {
+          // Don't start move if there's an active text input inside
+          if (e.target.tagName === "INPUT" && e.target.getAttribute("data-shape-edit")) return;
+          // Allow drag from elem itself or from children (like SVG polygons)
+          const isClickOnElement = e.target === elem || elem.contains(e.target);
+          if (isClickOnElement && !e.target.classList?.contains("shape-grip")) {
+            startShapeMove(state.selectedShapeIds.map(id => 
+              state.project.shapes.find(s => Number(s.id) === id)
+            ).filter(Boolean), e);
+          }
+        }
+      });
+
+      // Add manipulation grips if selected
+      if (isSelected) {
+        addShapeGrips(elem, shape);
+      }
+      
+      canvas.appendChild(elem);
+    }
+
+    function addShapeGrips(elem, shape) {
+      const zoom = state.zoom;
+      const scale = 1 / zoom;
+      // For polygons, polylines, and lines: add control point grips
+      if (shape.shape_type === "polygon" || shape.shape_type === "polyline" || shape.shape_type === "line") {
+        const points = shape.polygon_points || [];
+        points.forEach((point, idx) => {
+          const gripEl = document.createElement("div");
+          gripEl.className = "shape-grip polygon-point";
+          const rawSize = 10;
+          gripEl.style.cssText = `position:absolute;width:${rawSize}px;height:${rawSize}px;background:#d8a23a;border:2px solid #fff;border-radius:50%;pointer-events:auto;box-sizing:border-box;cursor:move;left:${point[0] - rawSize/2}px;top:${point[1] - rawSize/2}px;z-index:10000;transform:scale(${scale});transform-origin:center center;`;
+          elem.appendChild(gripEl);
+
+          gripEl.addEventListener("pointerdown", (e) => {
+            e.stopPropagation();
+            startPolygonPointDrag(shape, elem, idx, e);
+          });
+        });
+        return;
+      }
+
+      // For other shapes (rect/ellipse/textbox), use resize handles
+      const gripSize = 8;
+      const sw = parseFloat(shape.stroke_width) || 2;
+      const ho = -(gripSize / 2 + sw);  // offset for edges (half grip + stroke)
+      const hoPx = `${ho}px`;
+      const gripPositions = [
+        { class: "grip-nw", style: `top:${hoPx};left:${hoPx};cursor:nwse-resize;` },
+        { class: "grip-n",  style: `top:${hoPx};left:50%;transform:translateX(-50%) scale(${scale});cursor:ns-resize;` },
+        { class: "grip-ne", style: `top:${hoPx};right:${hoPx};cursor:nesw-resize;` },
+        { class: "grip-w",  style: `top:50%;left:${hoPx};transform:translateY(-50%) scale(${scale});cursor:ew-resize;` },
+        { class: "grip-e",  style: `top:50%;right:${hoPx};transform:translateY(-50%) scale(${scale});cursor:ew-resize;` },
+        { class: "grip-sw", style: `bottom:${hoPx};left:${hoPx};cursor:nesw-resize;` },
+        { class: "grip-s",  style: `bottom:${hoPx};left:50%;transform:translateX(-50%) scale(${scale});cursor:ns-resize;` },
+        { class: "grip-se", style: `bottom:${hoPx};right:${hoPx};cursor:nwse-resize;` }
+      ];
+      // For corners, add scale separately
+      const cornerClasses = ["grip-nw", "grip-ne", "grip-sw", "grip-se"];
+
+      gripPositions.forEach(grip => {
+        const gripEl = document.createElement("div");
+        gripEl.className = `shape-grip ${grip.class}`;
+        const isCorner = cornerClasses.includes(grip.class);
+        const transformStr = isCorner
+          ? `scale(${scale})`
+          : grip.style.includes("translateX") ? `translateX(-50%) scale(${scale})` : `translateY(-50%) scale(${scale})`;
+        const styleWithoutTransform = grip.style.replace(/transform:[^;]+;?/, "");
+        gripEl.style.cssText = `${styleWithoutTransform}position:absolute;width:${gripSize}px;height:${gripSize}px;background:#14a4ab;border:1px solid #fff;pointer-events:auto;box-sizing:border-box;transform:${transformStr};transform-origin:center center;`;
+        elem.appendChild(gripEl);
+
+        gripEl.addEventListener("pointerdown", (e) => {
+          e.stopPropagation();
+          startShapeResize(shape, grip.class, e);
+        });
+      });
+    }
+
+    async function deleteShape(shapes) {
+      // Accept either single shape or array of shapes
+      const shapeArray = Array.isArray(shapes) ? shapes : [shapes];
+      
+      // Save current scroll position (panning is via scrollLeft/scrollTop, not state)
+      const wrap = $("canvasWrap");
+      const savedScroll = { left: wrap.scrollLeft, top: wrap.scrollTop };
+      const savedZoom = state.zoom;
+      
+      try {
+        for (const shape of shapeArray) {
+          await api(`/api/projects/${state.project.id}/shapes/${shape.id}`, { method: "DELETE" });
+        }
+        // Reload project data WITHOUT calling fitCanvas (loadProject always fitCanvas)
+        const resp = await api(`/api/projects/${state.project.id}`);
+        state.project = await resp.json();
+        state.selectedShapeIds = [];
+        state.dirty = false;
+        
+        // Restore scroll position and zoom exactly
+        state.zoom = savedZoom;
+        $("canvas").style.transform = `scale(${state.zoom})`;
+        wrap.scrollLeft = savedScroll.left;
+        wrap.scrollTop = savedScroll.top;
+        
+        renderCanvas();
+        renderOutline();
+        renderInspector();
+      } catch (err) {
+        console.error("Failed to delete shape:", err);
+      }
+    }
+
+    function startShapeResize(shape, gripClass, event) {
+      event.preventDefault();
+      const wrap = $("canvasWrap");
+      const startX = event.clientX;
+      const startY = event.clientY;
+      const baseX = parseFloat(shape.x);
+      const baseY = parseFloat(shape.y);
+      const baseW = parseFloat(shape.width);
+      const baseH = parseFloat(shape.height);
+
+      function pointFromEvent(e) {
+        return canvasPointFromEvent(e);
+      }
+
+      function handleMove(e) {
+        const current = pointFromEvent(e);
+        const deltaX = current.x - pointFromEvent(event).x;
+        const deltaY = current.y - pointFromEvent(event).y;
+
+        const isLeft = gripClass.includes("w");
+        const isRight = gripClass.includes("e");
+        const isTop = gripClass.includes("n");
+        const isBottom = gripClass.includes("s");
+
+        let newX = baseX;
+        let newY = baseY;
+        let newW = baseW;
+        let newH = baseH;
+
+        if (isLeft) {
+          newX = baseX + deltaX;
+          newW = baseW - deltaX;
+        } else if (isRight) {
+          newW = baseW + deltaX;
+        }
+
+        if (isTop) {
+          newY = baseY + deltaY;
+          newH = baseH - deltaY;
+        } else if (isBottom) {
+          newH = baseH + deltaY;
+        }
+
+        // Minimum size
+        if (newW < 30) newW = 30;
+        if (newH < 30) newH = 30;
+
+        shape.x = newX;
+        shape.y = newY;
+        shape.width = newW;
+        shape.height = newH;
+        renderCanvas();
+      }
+
+      function handleEnd() {
+        wrap.removeEventListener("pointermove", handleMove);
+        wrap.removeEventListener("pointerup", handleEnd);
+        // Save updated shape
+        updateShape(shape);
+      }
+
+      wrap.addEventListener("pointermove", handleMove);
+      wrap.addEventListener("pointerup", handleEnd);
+    }
+
+    function startPolygonPointDrag(shape, elem, pointIdx, event) {
+      event.preventDefault();
+      const wrap = $("canvasWrap");
+      const startPoint = canvasPointFromEvent(event);
+      const basePoints = shape.polygon_points.map(p => [...p]);
+
+      function handleMove(e) {
+        const current = canvasPointFromEvent(e);
+        const deltaX = current.x - startPoint.x;
+        const deltaY = current.y - startPoint.y;
+
+        // Update only the dragged point
+        shape.polygon_points[pointIdx][0] = basePoints[pointIdx][0] + deltaX;
+        shape.polygon_points[pointIdx][1] = basePoints[pointIdx][1] + deltaY;
+        renderCanvas();
+      }
+
+      function handleEnd() {
+        wrap.removeEventListener("pointermove", handleMove);
+        wrap.removeEventListener("pointerup", handleEnd);
+
+        // Recalculate bounding box from updated points so the div covers the full extent
+        const pts = shape.polygon_points;
+        if (pts && pts.length > 0) {
+          const xs = pts.map(p => p[0]);
+          const ys = pts.map(p => p[1]);
+          const minPx = Math.min(...xs), maxPx = Math.max(...xs);
+          const minPy = Math.min(...ys), maxPy = Math.max(...ys);
+          shape.x = shape.x + minPx;
+          shape.y = shape.y + minPy;
+          shape.width  = Math.max(1, maxPx - minPx);
+          shape.height = Math.max(1, maxPy - minPy);
+          shape.polygon_points = pts.map(p => [p[0] - minPx, p[1] - minPy]);
+        }
+
+        updateShape(shape);
+      }
+
+      wrap.addEventListener("pointermove", handleMove);
+      wrap.addEventListener("pointerup", handleEnd);
+    }
+
+    function startLeaderDrag(shape, elem, leaderIdx, event) {
+      event.preventDefault();
+      const wrap = $("canvasWrap");
+      const startPoint = canvasPointFromEvent(event);
+      const baseLeaders = shape.leaders.map(l => ({...l}));
+
+      function handleMove(e) {
+        const current = canvasPointFromEvent(e);
+        const deltaX = current.x - startPoint.x;
+        const deltaY = current.y - startPoint.y;
+        shape.leaders[leaderIdx].x = baseLeaders[leaderIdx].x + deltaX;
+        shape.leaders[leaderIdx].y = baseLeaders[leaderIdx].y + deltaY;
+        renderCanvas();
+      }
+
+      function handleEnd() {
+        wrap.removeEventListener("pointermove", handleMove);
+        wrap.removeEventListener("pointerup", handleEnd);
+        updateShape(shape);
+      }
+
+      wrap.addEventListener("pointermove", handleMove);
+      wrap.addEventListener("pointerup", handleEnd);
+    }
+
+    function startShapeMove(shapes, event) {
+      event.preventDefault();
+      const wrap = $("canvasWrap");
+      const startPoint = canvasPointFromEvent(event);
+      let hasMoved = false;
+      
+      // Store base positions for all selected shapes
+      const basePositions = shapes.map(shape => ({
+        shape,
+        x: parseFloat(shape.x),
+        y: parseFloat(shape.y)
+      }));
+
+      function handleMove(e) {
+        const current = canvasPointFromEvent(e);
+        const deltaX = current.x - startPoint.x;
+        const deltaY = current.y - startPoint.y;
+        if (Math.abs(deltaX) < 2 && Math.abs(deltaY) < 2) return;
+        hasMoved = true;
+
+        // Update all selected shapes
+        basePositions.forEach(({ shape, x, y }) => {
+          shape.x = x + deltaX;
+          shape.y = y + deltaY;
+        });
+        renderCanvas();
+      }
+
+      function handleEnd() {
+        wrap.removeEventListener("pointermove", handleMove);
+        wrap.removeEventListener("pointerup", handleEnd);
+        // Only save if shape actually moved (not just a click)
+        if (hasMoved) {
+          basePositions.forEach(({ shape }) => updateShape(shape));
+        }
+      }
+
+      wrap.addEventListener("pointermove", handleMove);
+      wrap.addEventListener("pointerup", handleEnd);
+    }
+
+    async function updateShape(shape) {
+      try {
+        const resp = await api(`/api/projects/${state.project.id}/shapes/${shape.id}`, {
+          method: "PUT",
+          body: JSON.stringify({
+            shape_type: shape.shape_type,
+            x: shape.x,
+            y: shape.y,
+            width: shape.width,
+            height: shape.height,
+            color: shape.color,
+            fill_color: shape.fill_color,
+            stroke_width: shape.stroke_width,
+            stroke_style: shape.stroke_style || "solid",
+            text_content: shape.text_content,
+            text_color: shape.text_color || "",
+            font_size: shape.font_size || 14,
+            polygon_points: shape.polygon_points,
+            leaders: shape.leaders || [],
+            stroke_fixed_size: shape.stroke_fixed_size || 0,
+            z_index: shape.z_index
+          })
+        });
+        if (resp.ok) {
+          // Surgical update: only overwrite this shape in local state using server response
+          const projectData = await resp.json();
+          const serverShape = (projectData.shapes || []).find(s => Number(s.id) === Number(shape.id));
+          if (serverShape) {
+            const idx = state.project.shapes.findIndex(s => Number(s.id) === Number(shape.id));
+            if (idx >= 0) Object.assign(state.project.shapes[idx], serverShape);
+          }
+        }
+        markDirty();
+        renderCanvas();
+      } catch (err) {
+        console.error("Failed to update shape:", err);
+      }
+    }
+
+    function startTextEdit(shape, elem) {
+      // Don't start if already editing
+      if (elem.querySelector("[data-shape-edit]")) return;
+      
+      const oldText = shape.text_content || "";
+      elem.textContent = "";
+      elem.style.cursor = "text";
+      elem.style.display = "flex";
+      elem.style.alignItems = "center";
+      elem.style.justifyContent = "center";
+      
+      const input = document.createElement("input");
+      input.type = "text";
+      input.value = oldText;
+      input.setAttribute("data-shape-edit", "true");
+      input.style.cssText = "width:100%;height:100%;font-size:inherit;padding:4px;border:2px solid var(--teal);background:rgba(0,0,0,0.5);color:inherit;box-sizing:border-box;cursor:text;";
+      
+      // Set flag so renderCanvas knows to keep edit alive during re-renders caused by typing
+      state.textEditingShapeId = String(shape.id);
+      
+      elem.appendChild(input);
+      requestAnimationFrame(() => { input.focus(); input.select(); });
+
+      let saved = false;
+      function saveText() {
+        if (saved) return;
+        saved = true;
+        elem.style.cursor = "move";
+        // Clear flag BEFORE updateShape triggers renderCanvas
+        state.textEditingShapeId = null;
+        if (document.contains(input)) {
+          shape.text_content = input.value;
+          updateShape(shape);
+        }
+      }
+
+      input.addEventListener("blur", saveText);
+      input.addEventListener("keydown", (e) => {
+        e.stopPropagation();
+        if (e.key === "Enter") input.blur();
+        if (e.key === "Escape") {
+          saved = true;
+          elem.style.cursor = "move";
+          state.textEditingShapeId = null;
+          renderCanvas();
+        }
+      });
+    }
+
+    function parseColor(color) {
+      if (!color) return { hex: "#14a4ab", alpha: 1 };
+      if (color.startsWith("#")) return { hex: color.substring(0, 7), alpha: 1 };
+      const m = color.match(/rgba?\(\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)\s*(?:,\s*([\d.]+))?\s*\)/);
+      if (m) {
+        const hex = "#" + [m[1], m[2], m[3]].map(v => parseInt(v).toString(16).padStart(2, "0")).join("");
+        return { hex, alpha: m[4] !== undefined ? parseFloat(m[4]) : 1 };
+      }
+      return { hex: "#14a4ab", alpha: 1 };
+    }
+
+    function buildColor(hex, alpha) {
+      if (alpha >= 1) return hex;
+      const r = parseInt(hex.slice(1, 3), 16);
+      const g = parseInt(hex.slice(3, 5), 16);
+      const b = parseInt(hex.slice(5, 7), 16);
+      return `rgba(${r},${g},${b},${parseFloat(alpha.toFixed(2))})`;
+    }
+
+    function startDraw(type) {
+      console.log("🎨 startDraw called with type:", type);
+      state.drawMode = type;
+      state.drawPoints = [];
+      state.selectedTableId = null;
+      state.selectedShapeId = null;
+      document.body.style.cursor = type === "polygon" ? "crosshair" : "crosshair";
+      updateDrawButtons();
+      console.log("✓ drawMode set to:", state.drawMode);
+    }
+
+    function cancelDraw() {
+      state.drawMode = null;
+      state.drawStart = null;
+      state.drawPoints = [];
+      state.addingLeader = false;
+      document.body.style.cursor = "default";
+      updateDrawButtons();
+      // Explicitly clean up any lingering draw previews
+      const canvas = $("canvas");
+      if (canvas) {
+        [...canvas.querySelectorAll(".polygon-preview-svg")].forEach(el => el.remove());
+        [...canvas.querySelectorAll(".draw-preview")].forEach(el => el.remove());
+      }
+    }
+
+    function updateDrawButtons() {
+      $("drawRectBtn").style.opacity = state.drawMode === "rectangle" ? "1" : "0.6";
+      $("drawEllipseBtn").style.opacity = state.drawMode === "ellipse" ? "1" : "0.6";
+      $("drawPolygonBtn").style.opacity = state.drawMode === "polygon" ? "1" : "0.6";
+      $("drawLineBtn").style.opacity = state.drawMode === "line" ? "1" : "0.6";
+      $("drawPolylineBtn").style.opacity = state.drawMode === "polyline" ? "1" : "0.6";
+      $("drawTextBtn").style.opacity = state.drawMode === "textbox" ? "1" : "0.6";
+    }
+
+    function getShapeDefaults(shapeType) {
+      try {
+        const stored = localStorage.getItem(`shapeDefaults.${shapeType}`);
+        if (stored) return JSON.parse(stored);
+      } catch (_) {}
+      const hasArea = ["rectangle","ellipse","textbox","polygon"].includes(shapeType);
+      return {
+        color: "#14a4ab",
+        fill_color: shapeType === "textbox" ? "rgba(255,255,255,0.8)" : hasArea ? "rgba(20,164,171,0.15)" : "rgba(20,164,171,0)",
+        stroke_width: 2,
+        stroke_style: "solid",
+        stroke_fixed_size: 0,
+        text_color: "#333333",
+        font_size: 14
+      };
+    }
+
+    function setShapeDefaults(shape) {
+      localStorage.setItem(`shapeDefaults.${shape.shape_type}`, JSON.stringify({
+        color: shape.color,
+        fill_color: shape.fill_color,
+        stroke_width: shape.stroke_width,
+        stroke_style: shape.stroke_style || "solid",
+        stroke_fixed_size: shape.stroke_fixed_size || 0,
+        text_color: shape.text_color || "#333333",
+        font_size: shape.font_size || 14
+      }));
+    }
+
+    async function saveShape(shapeData) {
+      if (!state.project) return;
+      try {
+        // Apply stored defaults for this shape type
+        const defs = getShapeDefaults(shapeData.shape_type);
+        if (!shapeData.color) shapeData.color = defs.color;
+        if (!shapeData.fill_color) shapeData.fill_color = defs.fill_color;
+        if (!shapeData.stroke_width) shapeData.stroke_width = defs.stroke_width;
+        if (!shapeData.stroke_style) shapeData.stroke_style = defs.stroke_style;
+        if (shapeData.stroke_fixed_size === undefined) shapeData.stroke_fixed_size = defs.stroke_fixed_size || 0;
+        if (!shapeData.text_color) shapeData.text_color = defs.text_color;
+        if (!shapeData.font_size) shapeData.font_size = defs.font_size;
+        
+        const response = await api(`/api/projects/${state.project.id}/shapes`, {
+          method: "POST",
+          body: JSON.stringify(shapeData)
+        });
+        if (!response.ok) throw new Error(`API error: ${response.status}`);
+        state.project = await response.json();
+        state.drawMode = null;
+        markDirty();
+        renderAll();
+        
+        // Auto-activate text edit mode for textboxes
+        if (shapeData.shape_type === "textbox") {
+          const newShape = state.project.shapes[state.project.shapes.length - 1];
+          if (newShape) {
+            state.selectedShapeIds = [Number(newShape.id)];
+            const elem = $("canvas").querySelector(`[data-shape-id="${newShape.id}"]`);
+            if (elem) {
+              setTimeout(() => startTextEdit(newShape, elem), 50);
+            }
+          }
+        }
+      } catch (err) {
+        console.error("Failed to save shape:", err);
+        alert("Failed to save shape. See console for details.");
+      }
+    }
+
+    function wireEvents() {
+      console.log("⚡ wireEvents() starting - attaching button handlers");
+      
+      // Use addEventListener for more robust event handling
+      $("newProjectBtn").addEventListener("click", async () => {
+        const name = await modalPrompt("New Project", "Project name", "New Database Map", "Create");
+        if (name !== null) createProject(name.trim() || "New Database Map");
+      });
+      $("projectSelect").addEventListener("change", (event) => loadProject(event.target.value));
+      $("saveBtn").addEventListener("click", saveProject);
+      $("deleteProjectBtn").addEventListener("click", deleteProject);
+      $("addTableBtn").addEventListener("click", addTable);
+      $("addRelationshipBtn").addEventListener("click", toggleConnectMode);
+      
+      $("drawRectBtn").addEventListener("click", () => { 
+        console.log("🔲 Rectangle button clicked"); 
+        startDraw(state.drawMode === "rectangle" ? null : "rectangle"); 
+      });
+      $("drawEllipseBtn").addEventListener("click", () => { 
+        console.log("⭕ Ellipse button clicked"); 
+        startDraw(state.drawMode === "ellipse" ? null : "ellipse"); 
+      });
+      $("drawPolygonBtn").addEventListener("click", () => { 
+        console.log("⭐ Polygon button clicked"); 
+        startDraw(state.drawMode === "polygon" ? null : "polygon"); 
+      });
+      $("drawLineBtn").addEventListener("click", () => { 
+        console.log("−− Line button clicked"); 
+        startDraw(state.drawMode === "line" ? null : "line"); 
+      });
+      $("drawPolylineBtn").addEventListener("click", () => { 
+        console.log("∿ Polyline button clicked"); 
+        startDraw(state.drawMode === "polyline" ? null : "polyline"); 
+      });
+      $("drawTextBtn").addEventListener("click", () => { 
+        console.log("📝 Text button clicked"); 
+        startDraw(state.drawMode === "textbox" ? null : "textbox"); 
+      });
+      
+      $("zoomInBtn").addEventListener("click", () => zoomAtViewportCenter(state.zoom * 1.2));
+      $("zoomOutBtn").addEventListener("click", () => zoomAtViewportCenter(state.zoom * 0.8));
+      $("fitBtn").addEventListener("click", fitCanvas);
+      $("searchInput").addEventListener("input", renderOutline);
+      $("projectName").addEventListener("input", markDirty);
+      $("projectDescription").addEventListener("input", markDirty);
+      $("projectDialect").addEventListener("change", markDirty);
+      $("exportJsonBtn").addEventListener("click", exportJson);
+      $("exportSqlBtn").addEventListener("click", exportSql);
+      $("exportPdfBtn").addEventListener("click", exportPdf);
+      $("exportSvgBtn").addEventListener("click", exportSvg);
+      $("importJsonBtn").addEventListener("click", () => $("fileInput").click());
+      $("fileInput").addEventListener("change", importJson);
+
+      // Track canvas cursor position for paste placement
+      $("canvasWrap").addEventListener("mousemove", (e) => {
+        state.cursorCanvasPos = canvasPointFromEvent(e);
+      });
+      
+      console.log("✓ All button handlers attached");
+      enableCanvasPan();
+      console.log("✓ Canvas pan enabled");
+      enableWheelZoom();
+      console.log("✓ Wheel zoom enabled");
+      enableKeyboardShortcuts();
+      console.log("✓ Keyboard shortcuts enabled");
+    }
+
+    function renderProjectSelect() {
+      $("projectSelect").innerHTML = state.projects.map(p => `<option value="${p.id}">${escapeHtml(p.name)}</option>`).join("");
+      if (state.project) $("projectSelect").value = state.project.id;
+    }
+
+    function renderAll() {
+      if (!state.project) return;
+      $("projectName").value = state.project.name || "";
+      $("projectDescription").value = state.project.description || "";
+      $("projectDialect").value = state.project.dialect || "mysql";
+      renderCanvas();
+      renderOutline();
+      renderInspector();
+      renderRelationships();
+      renderMinimap();
+      drawLines();
+    }
+
+    function renderCanvas() {
+      const canvas = $("canvas");
+      
+      [...canvas.querySelectorAll(".table-card")].forEach(el => el.remove());
+      [...canvas.querySelectorAll(".shape-element")].forEach(el => el.remove());
+      [...canvas.querySelectorAll(".polygon-preview-svg")].forEach(el => el.remove());
+      [...canvas.querySelectorAll(".draw-preview")].forEach(el => el.remove());
+      [...canvas.querySelectorAll(".box-select-overlay")].forEach(el => el.remove());
+
+      // Ensure SVG defs for arrowhead marker exist
+      if (!document.getElementById("shape-defs-svg")) {
+        const defsSvg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+        defsSvg.id = "shape-defs-svg";
+        defsSvg.setAttribute("style", "position:absolute;width:0;height:0;overflow:hidden;");
+        defsSvg.innerHTML = `<defs><marker id="arrowhead" markerWidth="8" markerHeight="6" refX="8" refY="3" orient="auto"><polygon points="0 0, 8 3, 0 6" fill="currentColor"/></marker></defs>`;
+        canvas.appendChild(defsSvg);
+      }
+      
+      // Render shapes first (behind tables)
+      for (const shape of state.project.shapes || []) {
+        renderShape(canvas, shape);
+      }
+      
+      // Re-activate text editing only if still in edit mode (flag set by startTextEdit)
+      if (state.textEditingShapeId) {
+        const freshElem = canvas.querySelector(`[data-shape-id="${state.textEditingShapeId}"]`);
+        const shape = (state.project.shapes || []).find(s => String(s.id) === String(state.textEditingShapeId));
+        if (freshElem && shape) {
+          requestAnimationFrame(() => startTextEdit(shape, freshElem));
+        }
+      }
+      
+      for (const table of state.project.tables) {
+        ensureTableFitsControls(table);
+        const card = document.createElement("div");
+        const _selectedRel = relById(state.selectedRelId);
+        const isMultiSelect = state.selectedTableIds && state.selectedTableIds.length > 1;
+        const _selectedIds = state.selectedTableIds && state.selectedTableIds.length
+          ? state.selectedTableIds
+          : (state.selectedTableId !== null ? [Number(state.selectedTableId)] : []);
+        const isTableSelected = _selectedIds.includes(Number(table.id));
+
+        // When single table selected: highlight connected tables with .connected
+        // When multiple tables selected: only highlight the selected tables themselves, not their neighbors
+        const _isConnectedByRel = !isMultiSelect && _selectedRel &&
+          (Number(table.id) === Number(_selectedRel.source_table_id) ||
+           Number(table.id) === Number(_selectedRel.target_table_id));
+        const _isConnectedBySelection = !isMultiSelect && _selectedIds.length === 1 && !isTableSelected &&
+          state.project.relationships.some(r =>
+            (_selectedIds.includes(Number(r.source_table_id)) && Number(r.target_table_id) === Number(table.id)) ||
+            (_selectedIds.includes(Number(r.target_table_id)) && Number(r.source_table_id) === Number(table.id))
+          );
+        const _isConnected = _isConnectedByRel || _isConnectedBySelection;
+        card.className = `table-card ${isTableSelected ? (isMultiSelect ? "multi-selected" : "selected") : _isConnected ? "connected" : ""}`;
+        card.style.left = `${planeX(table.x)}px`;
+        card.style.top = `${planeY(table.y)}px`;
+        card.style.width = `${table.width}px`;
+        card.style.minHeight = `${table.height}px`;
+        card.dataset.tableId = table.id;
+        card.innerHTML = `
+          <div class="table-head" style="border-left-color:${table.color || "#14a4ab"}">
+            <div>
+              <div class="table-name">${escapeHtml(table.name)}</div>
+              <div class="group">${escapeHtml(table.group_name || "Ungrouped")}</div>
+            </div>
+            <span>${table.columns.length}</span>
+          </div>
+          <div class="columns">
+            <div class="column header-row">
+              <span></span><span>Name</span><span>Type</span><span>PK</span><span>Null</span><span>UQ</span><span>Idx</span><span>AI</span><span></span>
+            </div>
+            ${table.columns.map(c => `
+              <div class="column" data-column-id="${c.id}">
+                <span class="port in ${state.connectionStart?.columnId === c.id ? "active" : ""}" title="Drag from here to connect a foreign key" data-port="in" data-table-id="${table.id}" data-column-id="${c.id}"></span>
+                <input data-inline-field="name" data-col="${c.id}" value="${escapeAttr(c.name)}" title="${portTitle(c)}">
+                <select data-inline-field="column_type" data-col="${c.id}">
+                  ${state.types.map(t => `<option ${t === c.column_type ? "selected" : ""}>${t}</option>`).join("")}
+                </select>
+                <input type="checkbox" data-inline-field="primary_key_order" data-col="${c.id}" ${c.primary_key_order !== null && c.primary_key_order !== undefined ? "checked" : ""} title="Primary key">
+                <input type="checkbox" data-inline-field="nullable" data-col="${c.id}" ${c.nullable ? "checked" : ""} title="Nullable">
+                <input type="checkbox" data-inline-field="unique" data-col="${c.id}" ${c.unique ? "checked" : ""} title="Unique">
+                <input type="checkbox" data-inline-field="indexed" data-col="${c.id}" ${c.indexed ? "checked" : ""} title="Indexed">
+                <input type="checkbox" data-inline-field="auto_increment" data-col="${c.id}" ${c.auto_increment ? "checked" : ""} title="Auto increment">
+                <span class="port out" title="Drop a foreign key here to reference this column" data-port="out" data-table-id="${table.id}" data-column-id="${c.id}"></span>
+              </div>
+            `).join("")}
+          </div>
+          <div class="table-tools">
+            <button data-table-action="add-column">+ Column</button>
+            <button data-table-action="delete-table">Delete table</button>
+          </div>
+          <div class="resize"></div>
+        `;
+        card.onclick = (event) => {
+          event.stopPropagation();
+          if (event.shiftKey) {
+            // Shift+click: toggle table in multi-select, clear shape selection
+            const id = Number(table.id);
+            const idx = state.selectedTableIds.indexOf(id);
+            if (idx >= 0) {
+              state.selectedTableIds.splice(idx, 1);
+              if (state.selectedTableId === id) state.selectedTableId = state.selectedTableIds[0] || null;
+            } else {
+              state.selectedTableIds.push(id);
+              state.selectedTableId = id;
+            }
+            state.selectedShapeIds = [];
+            state.selectedRelId = null;
+            renderCanvas();
+            renderInspector();
+          } else {
+            window.selectTable(table.id);
+          }
+        };
+        enableDrag(card, table);
+        enableResize(card, table);
+        canvas.appendChild(card);
+      }
+      bindModelSpaceTableEditing();
+      bindConnectionPorts();
+    }
+
+    function drawLines() {
+      clearTimeout(_connTooltipTimer);
+      _connTooltip().style.display = "none";
+      const svg = $("lines");
+      svg.innerHTML = `<defs>
+        <marker id="arrow" markerWidth="10" markerHeight="8" refX="9" refY="4" orient="auto"><path d="M0,0 L10,4 L0,8 Z" fill="#14a4ab"/></marker>
+        <marker id="arrow-highlight" markerWidth="10" markerHeight="8" refX="9" refY="4" orient="auto"><path d="M0,0 L10,4 L0,8 Z" fill="#f5a623"/></marker>
+        <filter id="glow-highlight"><feGaussianBlur stdDeviation="3" result="blur"/><feMerge><feMergeNode in="blur"/><feMergeNode in="SourceGraphic"/></feMerge></filter>
+      </defs>`;
+
+      // Draw non-highlighted connections first so highlighted ones render on top
+      const highlighted = [];
+      const normal = [];
+      const selectedIds = state.selectedTableIds && state.selectedTableIds.length
+        ? state.selectedTableIds
+        : (state.selectedTableId !== null ? [Number(state.selectedTableId)] : []);
+      for (const rel of state.project.relationships) {
+        const isHighlighted =
+          Number(rel.id) === Number(state.selectedRelId) ||
+          selectedIds.some(id => Number(rel.source_table_id) === id || Number(rel.target_table_id) === id);
+        (isHighlighted ? highlighted : normal).push(rel);
+      }
+
+      for (const rel of [...normal, ...highlighted]) {
+        const sourceTable = tableById(rel.source_table_id);
+        const targetTable = tableById(rel.target_table_id);
+        if (!sourceTable || !targetTable) continue;
+        const sourceColumn = columnById(rel.source_column_id);
+        const targetColumn = columnById(rel.target_column_id);
+        if (!sourceColumn || !targetColumn) continue;
+        const sourcePoint = getPortPoint(rel.source_table_id, rel.source_column_id, "in") || { x: planeX(sourceTable.x), y: planeY(sourceTable.y + 80) };
+        const targetPoint = getPortPoint(rel.target_table_id, rel.target_column_id, "out") || { x: planeX(targetTable.x + (targetTable.width || 280)), y: planeY(targetTable.y + 80) };
+        const sx = sourcePoint.x;
+        const sy = sourcePoint.y;
+        const tx = targetPoint.x;
+        const ty = targetPoint.y;
+        const mid = Math.max(60, Math.abs(tx - sx) / 2);
+
+        const isRelSelected = Number(rel.id) === Number(state.selectedRelId);
+        const isHighlighted = isRelSelected ||
+          selectedIds.some(id => Number(rel.source_table_id) === id || Number(rel.target_table_id) === id);
+
+        const pathD = `M ${sx} ${sy} C ${sx - mid} ${sy}, ${tx + mid} ${ty}, ${tx} ${ty}`;
+
+        // Invisible wide hit-area for easier hovering and clicking
+        const hitPath = document.createElementNS("http://www.w3.org/2000/svg", "path");
+        hitPath.setAttribute("d", pathD);
+        hitPath.setAttribute("stroke", "transparent");
+        hitPath.setAttribute("stroke-width", "18");
+        hitPath.setAttribute("fill", "none");
+        hitPath.setAttribute("pointer-events", "stroke");
+        hitPath.setAttribute("style", "cursor:pointer");
+        hitPath.addEventListener("click", (e) => {
+          e.stopPropagation();
+          window.selectConnection(rel.id);
+        });
+        bindConnectionTooltip(hitPath, sourceTable.name, targetTable.name);
+        svg.appendChild(hitPath);
+
+        const path = document.createElementNS("http://www.w3.org/2000/svg", "path");
+        path.setAttribute("d", pathD);
+        path.setAttribute("stroke", isHighlighted ? "#f5a623" : "#14a4ab");
+        path.setAttribute("stroke-width", isRelSelected ? "4" : isHighlighted ? "3.5" : "2.5");
+        path.setAttribute("fill", "none");
+        path.setAttribute("pointer-events", "none");
+        if (isHighlighted) path.setAttribute("filter", "url(#glow-highlight)");
+        svg.appendChild(path);
+
+        const label = document.createElementNS("http://www.w3.org/2000/svg", "text");
+        label.setAttribute("x", (sx + tx) / 2);
+        label.setAttribute("y", (sy + ty) / 2 - 8);
+        label.setAttribute("fill", isHighlighted ? "#f5a623" : "#d8d8ee");
+        label.setAttribute("font-size", "12");
+        label.setAttribute("font-weight", isHighlighted ? "700" : "400");
+        label.setAttribute("pointer-events", "none");
+        label.textContent = rel.label || rel.cardinality || "";
+        svg.appendChild(label);
+      }
+
+      if (state.dragConnection) {
+        drawPreviewConnection(svg, state.dragConnection.from, state.dragConnection.to);
+      }
+    }
+
+    function renderOutline() {
+      const q = $("searchInput").value.toLowerCase();
+      $("outline").innerHTML = state.project.tables
+        .filter(t => !q || t.name.toLowerCase().includes(q) || t.columns.some(c => c.name.toLowerCase().includes(q)))
+        .map(t => `<div class="item ${Number(t.id) === Number(state.selectedTableId) ? "active" : ""}" onclick="selectTable(${t.id})">${escapeHtml(t.name)}<small>${t.columns.length} columns · ${escapeHtml(t.group_name || "Ungrouped")}</small></div>`)
+        .join("");
+    }
+
+    window.selectTable = (id) => {
+      state.selectedTableId = id;
+      state.selectedTableIds = [Number(id)];
+      state.selectedRelId = null;
+      state.selectedShapeIds = [];
+      renderAll();
+    };
+
+    window.selectConnection = (id) => {
+      state.selectedRelId = id;
+      state.selectedTableId = null;
+      renderAll();
+    };
+
+    function deselect() {
+      state.selectedTableId = null;
+      state.selectedTableIds = [];
+      state.selectedRelId = null;
+      state.selectedShapeIds = [];
+      cancelDraw();
+      renderAll();
+    }
+
+    function bindModelSpaceTableEditing() {
+      $("canvas").querySelectorAll("[data-inline-field]").forEach(input => {
+        input.onpointerdown = event => event.stopPropagation();
+        input.onclick = event => event.stopPropagation();
+        input.oninput = input.onchange = () => {
+          const found = columnById(input.dataset.col);
+          if (!found) return;
+          const field = input.dataset.inlineField;
+          if (input.type === "checkbox") {
+            found.column[field] = field === "primary_key_order" ? (input.checked ? 1 : null) : input.checked;
+          } else {
+            found.column[field] = input.value;
+          }
+          if (field === "name" || field === "column_type") {
+            renderOutline();
+            drawLines();
+          } else {
+            drawLines();
+          }
+          markDirty();
+        };
+      });
+      $("canvas").querySelectorAll("[data-table-action]").forEach(button => {
+        button.onclick = event => {
+          event.stopPropagation();
+          const table = tableById(button.closest(".table-card").dataset.tableId);
+          if (!table) return;
+          if (button.dataset.tableAction === "add-column") addColumn(table);
+          if (button.dataset.tableAction === "delete-table") deleteTable(table.id);
+        };
+      });
+    }
+
+    function bindConnectionPorts() {
+      $("canvas").querySelectorAll(".port.in").forEach(port => {
+        port.onpointerdown = event => {
+          event.preventDefault();
+          event.stopPropagation();
+          beginConnection(port, event);
+        };
+        port.onclick = event => {
+          event.stopPropagation();
+          startConnectionFromPort(port);
+        };
+      });
+      $("canvas").querySelectorAll(".port.out").forEach(port => {
+        port.onclick = event => {
+          event.stopPropagation();
+          completeConnectionToPort(port);
+        };
+      });
+    }
+
+    function toggleConnectMode() {
+      state.connectMode = !state.connectMode;
+      state.connectionStart = null;
+      state.dragConnection = null;
+      $("addRelationshipBtn").classList.toggle("primary", state.connectMode);
+      $("addRelationshipBtn").textContent = state.connectMode ? "Connecting..." : "Connect";
+      $("canvasWrap").classList.toggle("connecting", state.connectMode);
+      drawLines();
+    }
+
+    function startConnectionFromPort(port) {
+      state.connectMode = true;
+      state.connectionStart = {
+        tableId: Number(port.dataset.tableId),
+        columnId: Number(port.dataset.columnId)
+      };
+      $("addRelationshipBtn").classList.add("primary");
+      $("addRelationshipBtn").textContent = "Pick target";
+      $("canvasWrap").classList.add("connecting");
+      renderCanvas();
+    }
+
+    function beginConnection(port, event) {
+      startConnectionFromPort(port);
+      const from = getPortPoint(port.dataset.tableId, port.dataset.columnId, "in");
+      if (!from) return;
+      state.dragConnection = { from, to: canvasPointFromEvent(event) };
+      const move = e => {
+        state.dragConnection = { from, to: canvasPointFromEvent(e) };
+        drawLines();
+      };
+      const up = e => {
+        document.removeEventListener("pointermove", move);
+        document.removeEventListener("pointerup", up);
+        const target = document.elementFromPoint(e.clientX, e.clientY)?.closest?.(".port.out");
+        state.dragConnection = null;
+        if (target) completeConnectionToPort(target);
+        else drawLines();
+      };
+      document.addEventListener("pointermove", move);
+      document.addEventListener("pointerup", up);
+    }
+
+    function completeConnectionToPort(port) {
+      if (!state.connectionStart) return;
+      const target = {
+        tableId: Number(port.dataset.tableId),
+        columnId: Number(port.dataset.columnId)
+      };
+      if (state.connectionStart.columnId === target.columnId) return;
+      const exists = state.project.relationships.some(rel =>
+        Number(rel.source_column_id) === state.connectionStart.columnId &&
+        Number(rel.target_column_id) === target.columnId
+      );
+      if (!exists) {
+        state.project.relationships.push({
+          id: tempId(),
+          source_table_id: state.connectionStart.tableId,
+          source_column_id: state.connectionStart.columnId,
+          target_table_id: target.tableId,
+          target_column_id: target.columnId,
+          cardinality: "many-to-one",
+          on_delete: "RESTRICT",
+          on_update: "CASCADE",
+          label: "",
+          notes: ""
+        });
+      }
+      state.connectionStart = null;
+      state.dragConnection = null;
+      state.connectMode = false;
+      $("addRelationshipBtn").classList.remove("primary");
+      $("addRelationshipBtn").textContent = "Connect";
+      $("canvasWrap").classList.remove("connecting");
+      changed();
+    }
+
+    function getPortPoint(tableId, columnId, side) {
+      const port = $("canvas").querySelector(`.port.${side}[data-table-id="${tableId}"][data-column-id="${columnId}"]`);
+      const canvasRect = $("canvas").getBoundingClientRect();
+      const portRect = port?.getBoundingClientRect();
+      if (!portRect) return null;
+      return {
+        x: (portRect.left + portRect.width / 2 - canvasRect.left) / state.zoom,
+        y: (portRect.top + portRect.height / 2 - canvasRect.top) / state.zoom
+      };
+    }
+
+
+    let _connTooltipTimer = null;
+    const _connTooltip = () => document.getElementById("conn-tooltip");
+
+    function bindConnectionTooltip(el, sourceName, targetName) {
+      el.addEventListener("mousemove", (e) => {
+        clearTimeout(_connTooltipTimer);
+        _connTooltipTimer = setTimeout(() => {
+          const tip = _connTooltip();
+          tip.innerHTML = `<span>${escapeHtml(sourceName)}</span><span class="arrow">→</span><span>${escapeHtml(targetName)}</span>`;
+          tip.style.display = "block";
+          tip.style.left = e.clientX + "px";
+          tip.style.top = e.clientY + "px";
+        }, 500);
+      });
+      el.addEventListener("mouseleave", () => {
+        clearTimeout(_connTooltipTimer);
+        _connTooltip().style.display = "none";
+      });
+    }
+
+    function drawPreviewConnection(svg, from, to) {
+      const mid = Math.max(60, Math.abs(to.x - from.x) / 2);
+      const path = document.createElementNS("http://www.w3.org/2000/svg", "path");
+      path.setAttribute("d", `M ${from.x} ${from.y} C ${from.x + mid} ${from.y}, ${to.x - mid} ${to.y}, ${to.x} ${to.y}`);
+      path.setAttribute("stroke", "#d8a23a");
+      path.setAttribute("stroke-width", "2.5");
+      path.setAttribute("stroke-dasharray", "8 6");
+      path.setAttribute("fill", "none");
+      svg.appendChild(path);
+    }
+
+    function portTitle(column) {
+      const flags = [];
+      if (column.primary_key_order !== null && column.primary_key_order !== undefined) flags.push("PK");
+      if (isFkColumn(column.id)) flags.push("FK");
+      if (column.unique) flags.push("Unique");
+      if (column.indexed) flags.push("Indexed");
+      if (column.nullable) flags.push("Nullable");
+      return flags.length ? flags.join(", ") : "Column";
+    }
+
+    function renderInspector() {
+      // Shape inspector takes priority when shapes are selected
+      if (state.selectedShapeIds.length > 0) {
+        const selectedShapes = (state.project.shapes || []).filter(s => state.selectedShapeIds.includes(Number(s.id)));
+        if (selectedShapes.length === 0) {
+          $("tableInspector").innerHTML = "<h2>Shape</h2><p style='color:var(--muted)'>No shape found.</p>";
+          return;
+        }
+        const first = selectedShapes[0];
+        const multi = selectedShapes.length > 1;
+        const hasArea = selectedShapes.some(s => ["rectangle","ellipse","textbox","polygon"].includes(s.shape_type));
+        const hasText = selectedShapes.some(s => s.shape_type === "textbox");
+
+        const sc = parseColor(first.color);
+        const fc = parseColor(first.fill_color);
+        const tc = parseColor(first.text_color || "#333333");
+
+        $("tableInspector").innerHTML = `
+          <div class="shape-inspector">
+            <h2>Shape${multi ? `s (${selectedShapes.length})` : ""}</h2>
+            ${multi ? "" : `<p style="color:var(--muted);margin:0 0 10px;font-size:12px">${escapeHtml(first.shape_type)}</p>`}
+            <div class="si-field">
+              <span class="si-label">Stroke Color</span>
+              <div class="si-color-row">
+                <input type="color" id="si-color" value="${escapeAttr(sc.hex)}">
+                <input type="range" id="si-color-alpha" min="0" max="1" step="0.01" value="${sc.alpha}">
+                <input type="number" id="si-color-alpha-num" min="0" max="100" step="1" value="${Math.round(sc.alpha*100)}">
+                <span>%</span>
+              </div>
+            </div>
+            ${hasArea ? `
+            <div class="si-field">
+              <span class="si-label">Fill Color</span>
+              <div class="si-color-row">
+                <input type="color" id="si-fill" value="${escapeAttr(fc.hex)}">
+                <input type="range" id="si-fill-alpha" min="0" max="1" step="0.01" value="${fc.alpha}">
+                <input type="number" id="si-fill-alpha-num" min="0" max="100" step="1" value="${Math.round(fc.alpha*100)}">
+                <span>%</span>
+              </div>
+            </div>` : ""}
+            ${hasText ? `
+            <div class="si-field">
+              <span class="si-label">Text Color</span>
+              <div class="si-color-row">
+                <input type="color" id="si-textcolor" value="${escapeAttr(tc.hex)}">
+              </div>
+            </div>` : ""}
+            <div class="grid2" style="margin-top:6px">
+              <div class="si-field">
+                <span class="si-label">Stroke Width</span>
+                <input type="number" id="si-width" value="${escapeAttr(String(first.stroke_width || 2))}" min="0.5" max="100" step="0.5" style="width:100%">
+              </div>
+              <div class="si-field">
+                <span class="si-label">Stroke Style</span>
+                <select id="si-style" style="width:100%">
+                  <option value="solid" ${(first.stroke_style||"solid")==="solid"?"selected":""}>Solid</option>
+                  <option value="dashed" ${(first.stroke_style||"")==="dashed"?"selected":""}>Dashed</option>
+                  <option value="dotted" ${(first.stroke_style||"")==="dotted"?"selected":""}>Dotted</option>
+                </select>
+              </div>
+            </div>
+            <div class="si-field" style="margin-top:4px">
+              <label style="display:flex;align-items:center;gap:6px;cursor:pointer;color:var(--muted);font-size:12px">
+                <input type="checkbox" id="si-fixed-size" ${first.stroke_fixed_size ? "checked" : ""} style="width:14px;height:14px;margin:0">
+                Fixed screen size (don't scale with zoom)
+              </label>
+            </div>
+            ${hasText ? `
+            <div class="si-field">
+              <span class="si-label">Font Size (px)</span>
+              <input type="number" id="si-fontsize" value="${escapeAttr(String(first.font_size || 14))}" min="6" max="120" step="1" style="width:100%">
+            </div>` : ""}
+            ${!multi ? `<button id="si-set-default" style="width:100%;margin-top:4px;margin-bottom:8px">Set as Default for ${escapeHtml(first.shape_type)}</button>` : ""}
+            ${hasText && !multi ? `
+            <h2 style="margin-top:12px">Leaders</h2>
+            <div class="leader-list" id="si-leaders">
+              ${(first.leaders||[]).map((l,i) => `
+                <div class="leader-item">
+                  <span>Leader ${i+1}</span>
+                  <button data-del-leader="${i}">✕</button>
+                </div>
+              `).join("")}
+            </div>
+            <button id="si-add-leader" style="width:100%;margin-top:4px">+ Add Leader</button>
+            ` : ""}
+          </div>
+        `;
+
+        // Helper: locally update a property on all selected shapes + re-render canvas (no API)
+        const previewUpdate = (key, value) => {
+          // Refresh selectedShapes from current state.project
+          const shapes = (state.project.shapes || []).filter(s => state.selectedShapeIds.includes(Number(s.id)));
+          shapes.forEach(s => { s[key] = value; });
+          renderCanvas();
+        };
+        // Save to API (only on change/release)
+        const saveShapes = () => {
+          const shapes = (state.project.shapes || []).filter(s => state.selectedShapeIds.includes(Number(s.id)));
+          shapes.forEach(s => updateShape(s));
+        };
+
+        // Stroke color + opacity
+        let strokeHex = sc.hex, strokeAlpha = sc.alpha;
+        const syncStrokeAlphaNum = () => { $("si-color-alpha-num").value = Math.round(strokeAlpha * 100); };
+        const syncStrokeAlphaRange = () => { $("si-color-alpha").value = strokeAlpha; };
+        $("si-color").addEventListener("input", (e) => {
+          strokeHex = e.target.value;
+          previewUpdate("color", buildColor(strokeHex, strokeAlpha));
+        });
+        $("si-color").addEventListener("change", saveShapes);
+        $("si-color-alpha").addEventListener("input", (e) => {
+          strokeAlpha = parseFloat(e.target.value);
+          syncStrokeAlphaNum();
+          previewUpdate("color", buildColor(strokeHex, strokeAlpha));
+        });
+        $("si-color-alpha").addEventListener("change", saveShapes);
+        $("si-color-alpha-num").addEventListener("input", (e) => {
+          strokeAlpha = Math.max(0, Math.min(100, parseInt(e.target.value) || 0)) / 100;
+          syncStrokeAlphaRange();
+          previewUpdate("color", buildColor(strokeHex, strokeAlpha));
+        });
+        $("si-color-alpha-num").addEventListener("change", saveShapes);
+
+        if (hasArea && $("si-fill")) {
+          let fillHex = fc.hex, fillAlpha = fc.alpha;
+          const syncFillAlphaNum = () => { $("si-fill-alpha-num").value = Math.round(fillAlpha * 100); };
+          const syncFillAlphaRange = () => { $("si-fill-alpha").value = fillAlpha; };
+          $("si-fill").addEventListener("input", (e) => {
+            fillHex = e.target.value;
+            previewUpdate("fill_color", buildColor(fillHex, fillAlpha));
+          });
+          $("si-fill").addEventListener("change", saveShapes);
+          $("si-fill-alpha").addEventListener("input", (e) => {
+            fillAlpha = parseFloat(e.target.value);
+            syncFillAlphaNum();
+            previewUpdate("fill_color", buildColor(fillHex, fillAlpha));
+          });
+          $("si-fill-alpha").addEventListener("change", saveShapes);
+          $("si-fill-alpha-num").addEventListener("input", (e) => {
+            fillAlpha = Math.max(0, Math.min(100, parseInt(e.target.value) || 0)) / 100;
+            syncFillAlphaRange();
+            previewUpdate("fill_color", buildColor(fillHex, fillAlpha));
+          });
+          $("si-fill-alpha-num").addEventListener("change", saveShapes);
+        }
+
+        if (hasText && $("si-textcolor")) {
+          $("si-textcolor").addEventListener("input", (e) => previewUpdate("text_color", e.target.value));
+          $("si-textcolor").addEventListener("change", saveShapes);
+        }
+
+        $("si-width").addEventListener("change", (e) => {
+          const v = parseFloat(e.target.value);
+          if (v > 0) { previewUpdate("stroke_width", v); saveShapes(); }
+        });
+        $("si-style").addEventListener("change", (e) => {
+          previewUpdate("stroke_style", e.target.value); saveShapes();
+        });
+        if ($("si-fixed-size")) {
+          $("si-fixed-size").addEventListener("change", (e) => {
+            previewUpdate("stroke_fixed_size", e.target.checked ? 1 : 0); saveShapes();
+          });
+        }
+        if (hasText && $("si-fontsize")) {
+          $("si-fontsize").addEventListener("change", (e) => {
+            const v = parseFloat(e.target.value);
+            if (v > 0) { previewUpdate("font_size", v); saveShapes(); }
+          });
+        }
+        if (!multi && $("si-set-default")) {
+          $("si-set-default").addEventListener("click", () => {
+            const shape = (state.project.shapes || []).find(s => Number(s.id) === Number(first.id));
+            if (shape) {
+              setShapeDefaults(shape);
+              $("si-set-default").textContent = "✓ Saved as default";
+              setTimeout(() => { if ($("si-set-default")) $("si-set-default").textContent = `Set as Default for ${shape.shape_type}`; }, 1500);
+            }
+          });
+        }
+
+        // Leader controls (single textbox only)
+        if (hasText && !multi) {
+          $("tableInspector").querySelectorAll("[data-del-leader]").forEach(btn => {
+            btn.addEventListener("click", () => {
+              const idx = parseInt(btn.dataset.delLeader);
+              const shape = (state.project.shapes || []).find(s => Number(s.id) === Number(first.id));
+              if (shape) {
+                shape.leaders = (shape.leaders || []).filter((_, i) => i !== idx);
+                updateShape(shape);
+              }
+            });
+          });
+          const addBtn = $("si-add-leader");
+          if (addBtn) {
+            addBtn.addEventListener("click", () => {
+              const shapeId = first.id;
+              addBtn.textContent = "Click canvas to place…";
+              addBtn.disabled = true;
+              document.body.style.cursor = "crosshair";
+              const onPlace = (e) => {
+                e.preventDefault(); e.stopPropagation();
+                document.body.style.cursor = "default";
+                const point = canvasPointFromEvent(e);
+                const shape = (state.project.shapes || []).find(s => Number(s.id) === Number(shapeId));
+                if (shape) {
+                  shape.leaders = [...(shape.leaders || []), { x: modelX(point.x), y: modelY(point.y) }];
+                  updateShape(shape);
+                }
+              };
+              $("canvasWrap").addEventListener("pointerdown", onPlace, { capture: true, once: true });
+            });
+          }
+        }
+        return;
+      }
+
+      const rel = relById(state.selectedRelId);
+      if (rel) {
+        const source = columnById(rel.source_column_id);
+        const target = columnById(rel.target_column_id);
+        $("tableInspector").innerHTML = `
+          <h2>Connection</h2>
+          <p style="color:var(--muted);margin:0 0 10px">${escapeHtml(source?.table.name || "?")} <span style="color:var(--teal)">→</span> ${escapeHtml(target?.table.name || "?")}</p>
+          <div style="font-size:12px;color:var(--muted);display:grid;gap:6px;margin-bottom:14px">
+            <div><span style="color:var(--text)">From:</span> ${escapeHtml(source?.table.name || "?")}.${escapeHtml(source?.column.name || "?")}</div>
+            <div><span style="color:var(--text)">To:</span> ${escapeHtml(target?.table.name || "?")}.${escapeHtml(target?.column.name || "?")}</div>
+            <div><span style="color:var(--text)">Cardinality:</span> ${escapeHtml(rel.cardinality || "")}</div>
+            <div><span style="color:var(--text)">On Delete:</span> ${escapeHtml(rel.on_delete || "")}</div>
+            <div><span style="color:var(--text)">On Update:</span> ${escapeHtml(rel.on_update || "")}</div>
+            ${rel.label ? `<div><span style="color:var(--text)">Label:</span> ${escapeHtml(rel.label)}</div>` : ""}
+          </div>
+          <div class="row"><button id="editRelBtn">Edit</button><button class="danger" id="deleteRelBtn">Delete</button></div>
+        `;
+        $("editRelBtn").onclick = () => window.editRelationship(rel.id);
+        $("deleteRelBtn").onclick = () => window.deleteRelationship(rel.id);
+        return;
+      }
+      const table = tableById(state.selectedTableId);
+      if (!table) {
+        $("tableInspector").innerHTML = "<h2>Table</h2><p style='color:var(--muted)'>Select or add a table.</p>";
+        return;
+      }
+      $("tableInspector").innerHTML = `
+        <h2>Table</h2>
+        <label>Name <input id="tableName" value="${escapeAttr(table.name)}"></label>
+        <label>Description <textarea id="tableDescription">${escapeHtml(table.description || "")}</textarea></label>
+        <div class="grid2">
+          <label>Group <input id="tableGroup" value="${escapeAttr(table.group_name || "")}"></label>
+          <label>Color <input id="tableColor" type="color" value="${escapeAttr(table.color || "#14a4ab")}"></label>
+        </div>
+        <label>Notes <textarea id="tableNotes">${escapeHtml(table.notes || "")}</textarea></label>
+        <div class="row"><button class="primary" id="addColumnBtn">Add Column</button><button class="danger" id="deleteTableBtn">Delete</button></div>
+        <h2 style="margin-top:16px">Columns</h2>
+        <div id="columnEditors"></div>
+      `;
+      $("tableName").oninput = e => { table.name = e.target.value; changed(); };
+      $("tableDescription").oninput = e => { table.description = e.target.value; markDirty(); };
+      $("tableGroup").oninput = e => { table.group_name = e.target.value; changed(); };
+      $("tableColor").oninput = e => { table.color = e.target.value; changed(); };
+      $("tableNotes").oninput = e => { table.notes = e.target.value; markDirty(); };
+      $("addColumnBtn").onclick = () => addColumn(table);
+      $("deleteTableBtn").onclick = () => deleteTable(table.id);
+      renderColumnEditors(table);
+    }
+
+    function renderColumnEditors(table) {
+      $("columnEditors").innerHTML = table.columns.map((column, index) => `
+        <div class="column-editor">
+          <div class="grid2">
+            <label>Name <input data-field="name" data-col="${column.id}" value="${escapeAttr(column.name)}"></label>
+            <label>Type <select data-field="column_type" data-col="${column.id}">
+              ${state.types.map(t => `<option ${t === column.column_type ? "selected" : ""}>${t}</option>`).join("")}
+            </select></label>
+          </div>
+          <div class="checks">
+            <label><input type="checkbox" data-field="primary_key_order" data-col="${column.id}" ${column.primary_key_order !== null && column.primary_key_order !== undefined ? "checked" : ""}> PK</label>
+            <label><input type="checkbox" data-field="nullable" data-col="${column.id}" ${column.nullable ? "checked" : ""}> Null</label>
+            <label><input type="checkbox" data-field="unique" data-col="${column.id}" ${column.unique ? "checked" : ""}> Unique</label>
+            <label><input type="checkbox" data-field="indexed" data-col="${column.id}" ${column.indexed ? "checked" : ""}> Index</label>
+            <label><input type="checkbox" data-field="auto_increment" data-col="${column.id}" ${column.auto_increment ? "checked" : ""}> Auto</label>
+          </div>
+          <label>Default <input data-field="default_value" data-col="${column.id}" value="${escapeAttr(column.default_value || "")}"></label>
+          <label>Comment <input data-field="comments" data-col="${column.id}" value="${escapeAttr(column.comments || "")}"></label>
+          <div class="row">
+            <button onclick="moveColumn(${table.id}, ${column.id}, -1)" ${index === 0 ? "disabled" : ""}>Up</button>
+            <button onclick="moveColumn(${table.id}, ${column.id}, 1)" ${index === table.columns.length - 1 ? "disabled" : ""}>Down</button>
+            <button class="danger" onclick="deleteColumn(${table.id}, ${column.id})">Delete</button>
+          </div>
+        </div>
+      `).join("");
+      $("columnEditors").querySelectorAll("[data-col]").forEach(input => {
+        input.oninput = input.onchange = () => {
+          const found = columnById(input.dataset.col);
+          if (!found) return;
+          const field = input.dataset.field;
+          if (input.type === "checkbox") {
+            found.column[field] = field === "primary_key_order" ? (input.checked ? 1 : null) : input.checked;
+          } else {
+            found.column[field] = input.value;
+          }
+          changed();
+        };
+      });
+    }
+
+    function renderRelationships() {
+      $("relationships").innerHTML = (state.project.relationships || []).map(rel => {
+        const source = columnById(rel.source_column_id);
+        const target = columnById(rel.target_column_id);
+        const isActive = Number(rel.id) === Number(state.selectedRelId);
+        return `<div class="item ${isActive ? "active" : ""}" onclick="selectConnection(${rel.id})" style="cursor:pointer">
+          ${escapeHtml(source?.table.name || "?")}.${escapeHtml(source?.column.name || "?")} -> ${escapeHtml(target?.table.name || "?")}.${escapeHtml(target?.column.name || "?")}
+          <small>${escapeHtml(rel.cardinality)} · delete ${escapeHtml(rel.on_delete)} · update ${escapeHtml(rel.on_update)}</small>
+          <div class="row" style="margin-top:8px"><button onclick="event.stopPropagation();editRelationship(${rel.id})">Edit</button><button class="danger" onclick="event.stopPropagation();deleteRelationship(${rel.id})">Delete</button></div>
+        </div>`;
+      }).join("") || "<p style='color:var(--muted)'>No relationships yet.</p>";
+    }
+
+    async function validate() {
+      if (!state.project?.id || state.project.id < 0) return;
+      const response = await api(`/api/projects/${state.project.id}/validate`);
+      const result = await response.json();
+      $("issues").innerHTML = result.issues.length
+        ? result.issues.map(i => `<div class="issue ${i.severity}">${escapeHtml(i.message)}</div>`).join("")
+        : "<div class='issue'>No validation issues.</div>";
+    }
+
+    function renderMinimap() {
+      const mini = $("minimap");
+      mini.innerHTML = "";
+      const bounds = projectBounds();
+      const scale = Math.min(150 / bounds.width, 100 / bounds.height);
+      const offsetX = (150 - bounds.width * scale) / 2;
+      const offsetY = (100 - bounds.height * scale) / 2;
+      for (const table of state.project.tables) {
+        const dot = document.createElement("div");
+        dot.className = "mini-dot";
+        dot.style.left = `${offsetX + (table.x - bounds.minX) * scale}px`;
+        dot.style.top = `${offsetY + (table.y - bounds.minY) * scale}px`;
+        dot.style.width = `${Math.max(8, (table.width || DEFAULT_TABLE_WIDTH) * scale)}px`;
+        dot.style.height = `${Math.max(6, tableHeightFor(table) * scale)}px`;
+        dot.style.background = table.color || "#14a4ab";
+        mini.appendChild(dot);
+      }
+    }
+
+    function addTable() {
+      const idx = state.project.tables.length + 1;
+      const center = viewportCenterModel();
+      const table = {
+        id: tempId(),
+        name: `table_${idx}`,
+        description: "",
+        x: snap(center.x - DEFAULT_TABLE_WIDTH / 2 + idx * 24),
+        y: snap(center.y - MIN_TABLE_HEIGHT / 2 + idx * 24),
+        width: DEFAULT_TABLE_WIDTH,
+        height: MIN_TABLE_HEIGHT,
+        color: "#14a4ab",
+        group_name: "",
+        notes: "",
+        columns: [
+          { id: tempId(), name: "id", column_type: "INT", nullable: false, default_value: "", primary_key_order: 1, unique: false, indexed: false, auto_increment: true, comments: "", position: 0 }
+        ],
+        indexes: []
+      };
+      ensureTableFitsControls(table);
+      state.project.tables.push(table);
+      state.selectedTableId = table.id;
+      changed();
+    }
+
+    function addColumn(table) {
+      table.columns.push({ id: tempId(), name: `column_${table.columns.length + 1}`, column_type: "VARCHAR(255)", nullable: true, default_value: "", primary_key_order: null, unique: false, indexed: false, auto_increment: false, comments: "", position: table.columns.length });
+      ensureTableFitsControls(table);
+      changed();
+    }
+
+    async function deleteTable(tableId) {
+      const ok = await modalConfirm("Delete Table", "Delete this table and all of its relationships?", "Delete");
+      if (!ok) return;
+      const removedRelIds = new Set(state.project.relationships.filter(r => Number(r.source_table_id) === Number(tableId) || Number(r.target_table_id) === Number(tableId)).map(r => r.id));
+      state.project.tables = state.project.tables.filter(t => Number(t.id) !== Number(tableId));
+      state.project.relationships = state.project.relationships.filter(r => !removedRelIds.has(r.id));
+      state.selectedTableId = state.project.tables[0]?.id || null;
+      if (removedRelIds.has(state.selectedRelId)) state.selectedRelId = null;
+      changed();
+    }
+
+    window.deleteColumn = (tableId, columnId) => {
+      const table = tableById(tableId);
+      const removedRelIds = new Set(state.project.relationships.filter(r => Number(r.source_column_id) === Number(columnId) || Number(r.target_column_id) === Number(columnId)).map(r => r.id));
+      table.columns = table.columns.filter(c => Number(c.id) !== Number(columnId)).map((c, i) => ({ ...c, position: i }));
+      state.project.relationships = state.project.relationships.filter(r => !removedRelIds.has(r.id));
+      if (removedRelIds.has(state.selectedRelId)) state.selectedRelId = null;
+      changed();
+    };
+
+    window.moveColumn = (tableId, columnId, direction) => {
+      const table = tableById(tableId);
+      const index = table.columns.findIndex(c => Number(c.id) === Number(columnId));
+      const next = index + direction;
+      if (next < 0 || next >= table.columns.length) return;
+      [table.columns[index], table.columns[next]] = [table.columns[next], table.columns[index]];
+      table.columns.forEach((c, i) => c.position = i);
+      changed();
+    };
+
+    async function addRelationship() {
+      const choices = state.project.tables.flatMap(t => t.columns.map(c => ({ label: `${t.name}.${c.name}`, tableId: t.id, columnId: c.id })));
+      if (choices.length < 2) return modalMessage("Relationship Needs Columns", "Create at least two columns before adding a relationship.");
+      const result = await openModal({
+        title: "Add Relationship",
+        confirmText: "Connect",
+        fields: [
+          { type: "select", name: "source", label: "Source FK column", value: choices[0].label, options: choices.map(item => item.label) },
+          { type: "select", name: "target", label: "Target PK/unique column", value: choices[1].label, options: choices.map(item => item.label) }
+        ]
+      });
+      if (!result.ok) return;
+      const source = choices.find(c => c.label === result.values.source);
+      const target = choices.find(c => c.label === result.values.target);
+      if (!source || !target) return modalMessage("Column Not Found", "Choose valid source and target columns.");
+      state.project.relationships.push({
+        id: tempId(),
+        source_table_id: source.tableId,
+        source_column_id: source.columnId,
+        target_table_id: target.tableId,
+        target_column_id: target.columnId,
+        cardinality: "many-to-one",
+        on_delete: "RESTRICT",
+        on_update: "CASCADE",
+        label: "",
+        notes: ""
+      });
+      changed();
+    }
+
+    window.editRelationship = async (id) => {
+      const rel = state.project.relationships.find(r => Number(r.id) === Number(id));
+      const result = await openModal({
+        title: "Edit Relationship",
+        confirmText: "Save",
+        fields: [
+          { type: "select", name: "cardinality", label: "Cardinality", value: rel.cardinality, options: ["one-to-one", "one-to-many", "many-to-one", "many-to-many"] },
+          { type: "select", name: "on_delete", label: "ON DELETE", value: rel.on_delete, options: ["RESTRICT", "CASCADE", "SET NULL", "NO ACTION"] },
+          { type: "select", name: "on_update", label: "ON UPDATE", value: rel.on_update, options: ["RESTRICT", "CASCADE", "SET NULL", "NO ACTION"] },
+          { name: "label", label: "Label", value: rel.label || "" }
+        ]
+      });
+      if (!result.ok) return;
+      rel.cardinality = result.values.cardinality || rel.cardinality;
+      rel.on_delete = (result.values.on_delete || rel.on_delete).toUpperCase();
+      rel.on_update = (result.values.on_update || rel.on_update).toUpperCase();
+      rel.label = result.values.label || "";
+      changed();
+    };
+
+    window.deleteRelationship = (id) => {
+      state.project.relationships = state.project.relationships.filter(r => Number(r.id) !== Number(id));
+      if (Number(state.selectedRelId) === Number(id)) state.selectedRelId = null;
+      changed();
+    };
+
+    function enableDrag(card, table) {
+      const head = card.querySelector(".table-head");
+      head.onpointerdown = (event) => {
+        if (event.button !== 0) return;
+        const startX = event.clientX;
+        const startY = event.clientY;
+        const isMulti = state.selectedTableIds.length > 1 && state.selectedTableIds.includes(Number(table.id));
+
+        // Snapshot base positions for all selected tables (or just this one)
+        const tableIds = isMulti ? state.selectedTableIds : [Number(table.id)];
+        const snapshots = tableIds.map(id => {
+          const t = state.project.tables.find(t => Number(t.id) === id);
+          return t ? { table: t, baseX: t.x, baseY: t.y } : null;
+        }).filter(Boolean);
+
+        head.setPointerCapture(event.pointerId);
+        head.onpointermove = (move) => {
+          const dx = (move.clientX - startX) / state.zoom;
+          const dy = (move.clientY - startY) / state.zoom;
+          for (const { table: t, baseX, baseY } of snapshots) {
+            t.x = snap(baseX + dx);
+            t.y = snap(baseY + dy);
+          }
+          // Update card positions in DOM for all selected tables
+          const canvas = $("canvas-plane");
+          for (const { table: t } of snapshots) {
+            const el = canvas.querySelector(`[data-table-id="${t.id}"]`);
+            if (el) {
+              el.style.left = `${planeX(t.x)}px`;
+              el.style.top = `${planeY(t.y)}px`;
+            }
+          }
+          drawLines();
+          renderMinimap();
+          markDirty();
+        };
+        head.onpointerup = () => {
+          head.onpointermove = null;
+          head.onpointerup = null;
+        };
+      };
+    }
+
+    function enableResize(card, table) {
+      const handle = card.querySelector(".resize");
+      handle.onpointerdown = (event) => {
+        event.stopPropagation();
+        const startX = event.clientX;
+        const startY = event.clientY;
+        const baseW = table.width || DEFAULT_TABLE_WIDTH;
+        const baseH = table.height || tableHeightFor(table);
+        handle.setPointerCapture(event.pointerId);
+        handle.onpointermove = (move) => {
+          table.width = Math.max(MIN_TABLE_WIDTH, snap(baseW + (move.clientX - startX) / state.zoom));
+          table.height = Math.max(tableHeightFor(table), snap(baseH + (move.clientY - startY) / state.zoom));
+          card.style.width = `${table.width}px`;
+          card.style.minHeight = `${table.height}px`;
+          drawLines();
+          renderMinimap();
+          markDirty();
+        };
+        handle.onpointerup = () => {
+          handle.onpointermove = null;
+          handle.onpointerup = null;
+        };
+      };
+    }
+
+    function enableCanvasPan() {
+      const wrap = $("canvasWrap");
+      let active = false, didMove = false, sx = 0, sy = 0, sl = 0, st = 0;
+      let boxSelActive = false, boxSelStart = null;
+
+      wrap.addEventListener("pointerdown", (event) => {
+        // Handle polygon, polyline, and line point collection
+        if (state.drawMode === "polygon" || state.drawMode === "polyline" || state.drawMode === "line") {
+          event.preventDefault();
+          const point = canvasPointFromEvent(event);
+          state.drawPoints.push([point.x, point.y]);
+          
+          // For line, complete after 2 points
+          if (state.drawMode === "line" && state.drawPoints.length === 2) {
+            completeLine();
+            return;
+          }
+          
+          // Show preview for all multi-point modes
+          renderPolygonPreview(state.drawPoints);
+          return;
+        }
+
+        if (state.drawMode) {
+          event.preventDefault();
+          state.drawStart = canvasPointFromEvent(event);
+          return;
+        }
+
+        const isEmptyCanvas = event.target === wrap || event.target === $("canvas");
+        const isMiddleButton = event.button === 1;
+
+        // Shift+drag on empty canvas: start box select
+        if (event.shiftKey && isEmptyCanvas && !isMiddleButton) {
+          event.preventDefault();
+          event.stopPropagation();
+          boxSelActive = true;
+          boxSelStart = canvasPointFromEvent(event);
+          wrap.setPointerCapture(event.pointerId);
+          return;
+        }
+
+        if (!isMiddleButton && !isEmptyCanvas) return;
+        event.preventDefault();
+        event.stopPropagation();
+        active = true; didMove = false; sx = event.clientX; sy = event.clientY; sl = wrap.scrollLeft; st = wrap.scrollTop;
+        wrap.setPointerCapture(event.pointerId);
+      });
+
+      wrap.addEventListener("pointermove", (event) => {
+        if (state.drawMode && state.drawStart) {
+          event.preventDefault();
+          const current = canvasPointFromEvent(event);
+          const canvas = $("canvas");
+          const preview = canvas.querySelector(".draw-preview");
+          if (preview) preview.remove();
+          if (state.drawMode === "polygon" || state.drawMode === "polyline") {
+            // Polygon/polyline preview handled separately
+          } else {
+            const dx = current.x - state.drawStart.x;
+            const dy = current.y - state.drawStart.y;
+            const previewDiv = document.createElement("div");
+            previewDiv.className = "draw-preview";
+            previewDiv.style.position = "absolute";
+            previewDiv.style.left = `${Math.min(state.drawStart.x, current.x)}px`;
+            previewDiv.style.top = `${Math.min(state.drawStart.y, current.y)}px`;
+            previewDiv.style.width = `${Math.abs(dx)}px`;
+            previewDiv.style.height = `${Math.abs(dy)}px`;
+            previewDiv.style.border = "2px dashed #14a4ab";
+            previewDiv.style.zIndex = "1000";
+            if (state.drawMode === "ellipse") {
+              previewDiv.style.borderRadius = "50%";
+            }
+            canvas.appendChild(previewDiv);
+          }
+          return;
+        }
+
+        // Box select overlay update
+        if (boxSelActive && boxSelStart) {
+          const current = canvasPointFromEvent(event);
+          const canvas = $("canvas");
+          let overlay = canvas.querySelector(".box-select-overlay");
+          if (!overlay) {
+            overlay = document.createElement("div");
+            overlay.className = "box-select-overlay";
+            canvas.appendChild(overlay);
+          }
+          overlay.style.left = `${Math.min(boxSelStart.x, current.x)}px`;
+          overlay.style.top = `${Math.min(boxSelStart.y, current.y)}px`;
+          overlay.style.width = `${Math.abs(current.x - boxSelStart.x)}px`;
+          overlay.style.height = `${Math.abs(current.y - boxSelStart.y)}px`;
+          return;
+        }
+
+        if (!active) return;
+        event.preventDefault();
+        if (Math.abs(event.clientX - sx) > 4 || Math.abs(event.clientY - sy) > 4) didMove = true;
+        wrap.scrollLeft = sl - (event.clientX - sx);
+        wrap.scrollTop = st - (event.clientY - sy);
+      });
+
+      wrap.addEventListener("pointerup", async (event) => {
+        // Box select completion
+        if (boxSelActive && boxSelStart) {
+          const end = canvasPointFromEvent(event);
+          const canvas = $("canvas");
+          const overlay = canvas.querySelector(".box-select-overlay");
+          if (overlay) overlay.remove();
+
+          const selLeft = Math.min(boxSelStart.x, end.x);
+          const selRight = Math.max(boxSelStart.x, end.x);
+          const selTop = Math.min(boxSelStart.y, end.y);
+          const selBottom = Math.max(boxSelStart.y, end.y);
+          const goingRight = end.x > boxSelStart.x;
+
+          const newIds = [];
+          for (const shape of (state.project.shapes || [])) {
+            const sx2 = planeX(shape.x), sy2 = planeY(shape.y);
+            const ex2 = sx2 + shape.width, ey2 = sy2 + shape.height;
+            const enclosed = sx2 >= selLeft && ex2 <= selRight && sy2 >= selTop && ey2 <= selBottom;
+            const intersects = sx2 < selRight && ex2 > selLeft && sy2 < selBottom && ey2 > selTop;
+            if ((goingRight && enclosed) || (!goingRight && intersects)) {
+              newIds.push(Number(shape.id));
+            }
+          }
+
+          // Also hit-test tables
+          const newTableIds = [];
+          for (const table of (state.project.tables || [])) {
+            const tx2 = planeX(table.x), ty2 = planeY(table.y);
+            const tex = tx2 + (table.width || 280), tey = ty2 + (table.height || 100);
+            const tEnclosed = tx2 >= selLeft && tex <= selRight && ty2 >= selTop && tey <= selBottom;
+            const tIntersects = tx2 < selRight && tex > selLeft && ty2 < selBottom && tey > selTop;
+            if ((goingRight && tEnclosed) || (!goingRight && tIntersects)) {
+              newTableIds.push(Number(table.id));
+            }
+          }
+
+          state.selectedShapeIds = newIds;
+          state.selectedTableIds = newTableIds;
+          state.selectedTableId = newTableIds.length ? newTableIds[0] : null;
+          state.selectedRelId = null;
+          boxSelActive = false;
+          boxSelStart = null;
+          renderCanvas();
+          renderInspector();
+          return;
+        }
+
+        // In multi-point draw modes, don't deselect/cancel between clicks
+        const multiPointMode = state.drawMode === "polygon" || state.drawMode === "polyline" || state.drawMode === "line";
+        if (multiPointMode && state.drawPoints.length > 0) {
+          return;
+        }
+        
+        if (state.drawMode && state.drawStart && !multiPointMode) {
+          event.preventDefault();
+          const current = canvasPointFromEvent(event);
+          const canvas = $("canvas");
+          const preview = canvas.querySelector(".draw-preview");
+          if (preview) preview.remove();
+          
+          const x = modelX(Math.min(state.drawStart.x, current.x));
+          const y = modelY(Math.min(state.drawStart.y, current.y));
+          const width = Math.abs(current.x - state.drawStart.x);
+          const height = Math.abs(current.y - state.drawStart.y);
+          
+          if (width > 20 && height > 20) {
+            await saveShape({
+              shape_type: state.drawMode,
+              x, y, width, height,
+              text_content: state.drawMode === "textbox" ? "" : undefined
+            });
+          }
+          state.drawStart = null;
+          cancelDraw();
+          return;
+        }
+        const wasDrag = didMove;
+        active = false; didMove = false;
+        if (wrap.hasPointerCapture(event.pointerId)) wrap.releasePointerCapture(event.pointerId);
+        // Click on empty canvas (not a drag) deselects everything
+        if (!wasDrag && (event.target === wrap || event.target === $("canvas"))) deselect();
+      });
+      wrap.addEventListener("pointercancel", () => { active = false; didMove = false; });
+      wrap.addEventListener("auxclick", event => {
+        if (event.button === 1) event.preventDefault();
+      });
+      wrap.addEventListener("mousedown", event => {
+        if (event.button === 1) event.preventDefault();
+      });
+    }
+
+    function canvasPointFromEvent(event) {
+      const wrap = $("canvasWrap");
+      const rect = wrap.getBoundingClientRect();
+      // Divide by zoom because the canvas element is CSS-scaled
+      return {
+        x: (wrap.scrollLeft + (event.clientX - rect.left)) / state.zoom,
+        y: (wrap.scrollTop + (event.clientY - rect.top)) / state.zoom
+      };
+    }
+
+    function renderPolygonPreview(points) {
+      const canvas = $("canvas");
+      let preview = canvas.querySelector(".polygon-preview-svg");
+      if (preview) preview.remove();
+
+      if (points.length < 1) return;
+
+      const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+      svg.setAttribute("class", "polygon-preview-svg");  // Must use setAttribute for SVG elements
+      svg.setAttribute("style", `position:absolute;top:0;left:0;width:100%;height:100%;pointer-events:none;z-index:999;`);
+
+      if (points.length >= 2) {
+        // Draw lines between points
+        const polyline = document.createElementNS("http://www.w3.org/2000/svg", "polyline");
+        polyline.setAttribute("points", points.map(p => `${p[0]},${p[1]}`).join(" "));
+        polyline.setAttribute("fill", "none");
+        polyline.setAttribute("stroke", "#14a4ab");
+        polyline.setAttribute("stroke-width", "2");
+        polyline.setAttribute("stroke-dasharray", "5,5");
+        svg.appendChild(polyline);
+      }
+
+      // Draw points
+      points.forEach((p, idx) => {
+        const circle = document.createElementNS("http://www.w3.org/2000/svg", "circle");
+        circle.setAttribute("cx", p[0]);
+        circle.setAttribute("cy", p[1]);
+        circle.setAttribute("r", "5");
+        circle.setAttribute("fill", idx === points.length - 1 ? "#d8a23a" : "#14a4ab");
+        circle.setAttribute("stroke", "#fff");
+        circle.setAttribute("stroke-width", "1");
+        svg.appendChild(circle);
+      });
+
+      canvas.appendChild(svg);
+    }
+
+    function copySelectedShapes(cut = false) {
+      if (!state.project || state.selectedShapeIds.length === 0) return;
+      const shapes = state.selectedShapeIds
+        .map(id => state.project.shapes.find(s => Number(s.id) === id))
+        .filter(Boolean);
+      // Deep-clone without IDs so paste always creates new shapes
+      state.clipboard = shapes.map(s => {
+        const clone = JSON.parse(JSON.stringify(s));
+        delete clone.id;
+        return clone;
+      });
+      if (cut) {
+        deleteShape(shapes);
+      }
+    }
+
+    async function pasteShapes() {
+      if (!state.project || !state.clipboard || state.clipboard.length === 0) return;
+
+      // Bounding box of clipboard shapes in model coords
+      const allX = state.clipboard.map(s => s.x);
+      const allY = state.clipboard.map(s => s.y);
+      const bbLeft = Math.min(...allX);
+      const bbTop  = Math.min(...allY);
+      const bbBottom = Math.max(...state.clipboard.map(s => s.y + (s.height || 0)));
+
+      let offsetX, offsetY;
+      if (state.cursorCanvasPos) {
+        // canvasPointFromEvent returns plane coords; convert to model coords
+        const cursorModelX = modelX(state.cursorCanvasPos.x);
+        const cursorModelY = modelY(state.cursorCanvasPos.y);
+        // Paste so bottom-left of bounding box is at cursor
+        offsetX = cursorModelX - bbLeft;
+        offsetY = cursorModelY - bbBottom;
+      } else {
+        // No cursor info: offset by 20 units
+        offsetX = 20;
+        offsetY = 20;
+      }
+
+      const newIds = [];
+      for (const template of state.clipboard) {
+        const shapeData = { ...template };
+        shapeData.x = template.x + offsetX;
+        shapeData.y = template.y + offsetY;
+        // polygon_points are relative to shape bbox, no shift needed
+
+        const response = await api(`/api/projects/${state.project.id}/shapes`, {
+          method: "POST",
+          body: JSON.stringify(shapeData)
+        });
+        if (response.ok) {
+          const projectData = await response.json();
+          state.project = projectData;
+          const newest = projectData.shapes[projectData.shapes.length - 1];
+          if (newest) newIds.push(Number(newest.id));
+        }
+      }
+
+      state.selectedShapeIds = newIds;
+      state.selectedTableId = null;
+      state.selectedRelId = null;
+      markDirty();
+      renderAll();
+      renderInspector();
+    }
+
+    function enableKeyboardShortcuts() {
+      document.addEventListener("keydown", (event) => {
+        // Polygon/polyline drawing controls
+        if ((state.drawMode === "polygon" || state.drawMode === "polyline") && state.drawPoints.length > 0) {
+          if (event.key === "Enter") {
+            event.preventDefault();
+            if (state.drawMode === "polygon") {
+              completePolygon();
+            } else if (state.drawMode === "polyline") {
+              completePolyline();
+            }
+            return;
+          }
+          if (event.key === "Backspace") {
+            event.preventDefault();
+            state.drawPoints.pop();
+            renderPolygonPreview(state.drawPoints);
+            renderCanvas();
+            return;
+          }
+          if (event.key === "Escape") {
+            event.preventDefault();
+            cancelDraw();
+            renderCanvas();
+            return;
+          }
+        }
+
+        // General shortcuts
+        if (event.key === "Escape") {
+          if (state.drawMode) {
+            event.preventDefault();
+            cancelDraw();
+            renderCanvas();
+          } else if (state.selectedTableId !== null || state.selectedRelId !== null || state.selectedShapeIds.length > 0) {
+            event.preventDefault();
+            deselect();
+          }
+        }
+
+        // Delete selected shapes
+        if (event.key === "Delete" && state.selectedShapeIds.length > 0) {
+          event.preventDefault();
+          const shapesToDelete = state.selectedShapeIds
+            .map(id => state.project.shapes.find(s => Number(s.id) === id))
+            .filter(Boolean);
+          if (shapesToDelete.length > 0) {
+            deleteShape(shapesToDelete);
+          }
+        }
+
+        // Copy / Cut / Paste shapes
+        if ((event.ctrlKey || event.metaKey) && state.selectedShapeIds.length > 0 && event.key === "c") {
+          // Don't intercept if user is typing in an input
+          if (document.activeElement && (document.activeElement.tagName === "INPUT" || document.activeElement.tagName === "TEXTAREA")) return;
+          event.preventDefault();
+          copySelectedShapes(false);
+        }
+        if ((event.ctrlKey || event.metaKey) && state.selectedShapeIds.length > 0 && event.key === "x") {
+          if (document.activeElement && (document.activeElement.tagName === "INPUT" || document.activeElement.tagName === "TEXTAREA")) return;
+          event.preventDefault();
+          copySelectedShapes(true);
+        }
+        if ((event.ctrlKey || event.metaKey) && state.clipboard && state.clipboard.length > 0 && event.key === "v") {
+          if (document.activeElement && (document.activeElement.tagName === "INPUT" || document.activeElement.tagName === "TEXTAREA")) return;
+          event.preventDefault();
+          pasteShapes();
+        }
+
+        // Draw mode shortcuts
+        if (!event.ctrlKey && !event.metaKey && !event.altKey) {
+          if (event.key === "r" || event.key === "R") {
+            event.preventDefault();
+            startDraw(state.drawMode === "rectangle" ? null : "rectangle");
+          } else if (event.key === "e" || event.key === "E") {
+            event.preventDefault();
+            startDraw(state.drawMode === "ellipse" ? null : "ellipse");
+          } else if (event.key === "p" || event.key === "P") {
+            event.preventDefault();
+            startDraw(state.drawMode === "polygon" ? null : "polygon");
+          } else if (event.key === "l" || event.key === "L") {
+            event.preventDefault();
+            startDraw(state.drawMode === "line" ? null : "line");
+          } else if (event.key === "y" || event.key === "Y") {
+            event.preventDefault();
+            startDraw(state.drawMode === "polyline" ? null : "polyline");
+          } else if (event.key === "t" || event.key === "T") {
+            event.preventDefault();
+            startDraw(state.drawMode === "textbox" ? null : "textbox");
+          }
+        }
+      });
+    }
+
+    async function completeLine() {
+      if (state.drawPoints.length < 2) return;
+
+      // Calculate bounding box
+      const xs = state.drawPoints.map(p => p[0]);
+      const ys = state.drawPoints.map(p => p[1]);
+      const minX = Math.min(...xs);
+      const maxX = Math.max(...xs);
+      const minY = Math.min(...ys);
+      const maxY = Math.max(...ys);
+      const width = maxX - minX || 1;
+      const height = maxY - minY || 1;
+
+      // Convert points to be relative to bounding box
+      const normalizedPoints = state.drawPoints.map(p => [p[0] - minX, p[1] - minY]);
+
+      // Clean up preview before saving
+      const canvas = $("canvas");
+      const preview = canvas.querySelector(".polygon-preview-svg");
+      if (preview) preview.remove();
+
+      await saveShape({
+        shape_type: "line",
+        x: modelX(minX),
+        y: modelY(minY),
+        width: width,
+        height: height,
+        polygon_points: normalizedPoints
+      });
+
+      state.drawPoints = [];
+      cancelDraw();
+      renderCanvas();
+    }
+
+    async function completePolyline() {
+      if (state.drawPoints.length < 2) {
+        alert("Polyline needs at least 2 points");
+        return;
+      }
+
+      // Calculate bounding box
+      const xs = state.drawPoints.map(p => p[0]);
+      const ys = state.drawPoints.map(p => p[1]);
+      const minX = Math.min(...xs);
+      const maxX = Math.max(...xs);
+      const minY = Math.min(...ys);
+      const maxY = Math.max(...ys);
+      const width = maxX - minX || 1;
+      const height = maxY - minY || 1;
+
+      // Convert points to be relative to bounding box
+      const normalizedPoints = state.drawPoints.map(p => [p[0] - minX, p[1] - minY]);
+
+      // Clean up preview before saving
+      const canvas = $("canvas");
+      const preview = canvas.querySelector(".polygon-preview-svg");
+      if (preview) preview.remove();
+
+      await saveShape({
+        shape_type: "polyline",
+        x: modelX(minX),
+        y: modelY(minY),
+        width: width,
+        height: height,
+        polygon_points: normalizedPoints
+      });
+
+      state.drawPoints = [];
+      cancelDraw();
+      renderCanvas();
+    }
+
+    async function completePolygon() {
+      if (state.drawPoints.length < 3) {
+        alert("Polygon needs at least 3 points");
+        return;
+      }
+
+      // Calculate bounding box
+      const xs = state.drawPoints.map(p => p[0]);
+      const ys = state.drawPoints.map(p => p[1]);
+      const minX = Math.min(...xs);
+      const maxX = Math.max(...xs);
+      const minY = Math.min(...ys);
+      const maxY = Math.max(...ys);
+      const width = maxX - minX;
+      const height = maxY - minY;
+
+      // Convert points to be relative to bounding box
+      const normalizedPoints = state.drawPoints.map(p => [p[0] - minX, p[1] - minY]);
+
+      // Clean up preview before saving
+      const canvas = $("canvas");
+      const preview = canvas.querySelector(".polygon-preview-svg");
+      if (preview) preview.remove();
+
+      await saveShape({
+        shape_type: "polygon",
+        x: modelX(minX),
+        y: modelY(minY),
+        width: width,
+        height: height,
+        polygon_points: normalizedPoints
+      });
+
+      state.drawPoints = [];
+      cancelDraw();
+      renderCanvas();
+    }
+
+    function enableWheelZoom() {
+      const wrap = $("canvasWrap");
+      wrap.addEventListener("wheel", event => {
+        event.preventDefault();
+        const factor = event.deltaY < 0 ? 1.1 : 0.9;
+        zoomAt(event.clientX, event.clientY, state.zoom * factor);
+      }, { passive: false });
+    }
+
+    function zoomAt(clientX, clientY, value) {
+      const wrap = $("canvasWrap");
+      const rect = wrap.getBoundingClientRect();
+      const oldZoom = state.zoom;
+      const nextZoom = Math.max(MIN_ZOOM, Math.min(MAX_ZOOM, value));
+      if (Math.abs(nextZoom - oldZoom) < .001) return;
+      const localX = clientX - rect.left;
+      const localY = clientY - rect.top;
+      const modelX = (wrap.scrollLeft + localX) / oldZoom;
+      const modelY = (wrap.scrollTop + localY) / oldZoom;
+      setZoom(nextZoom);
+      wrap.scrollLeft = modelX * nextZoom - localX;
+      wrap.scrollTop = modelY * nextZoom - localY;
+      drawLines();
+    }
+
+    function zoomAtViewportCenter(value) {
+      const wrap = $("canvasWrap");
+      const rect = wrap.getBoundingClientRect();
+      zoomAt(rect.left + wrap.clientWidth / 2, rect.top + wrap.clientHeight / 2, value);
+    }
+
+    function setZoom(value) {
+      state.zoom = Math.max(MIN_ZOOM, Math.min(MAX_ZOOM, value));
+      $("canvas").style.transform = `scale(${state.zoom})`;
+      $("zoomLabel").textContent = state.zoom < 0.1 ? `${(state.zoom * 100).toFixed(1)}%` : `${Math.round(state.zoom * 100)}%`;
+    }
+
+    function fitCanvas() {
+      state.project.tables.forEach(ensureTableFitsControls);
+      const bounds = projectBounds();
+      const wrap = $("canvasWrap");
+      setZoom(Math.min(wrap.clientWidth / (bounds.width + VIEWPORT_PADDING * 2), wrap.clientHeight / (bounds.height + VIEWPORT_PADDING * 2), 1));
+      wrap.scrollLeft = (planeX(bounds.minX) - VIEWPORT_PADDING) * state.zoom;
+      wrap.scrollTop = (planeY(bounds.minY) - VIEWPORT_PADDING) * state.zoom;
+      state.viewportReady = true;
+    }
+
+    function changed() {
+      markDirty();
+      renderAll();
+    }
+
+    function markDirty() {
+      state.dirty = true;
+    }
+
+    async function exportJson() {
+      await saveProject();
+      const response = await api(`/api/projects/${state.project.id}/export/json`);
+      download(`${safeName(state.project.name)}.json`, JSON.stringify(await response.json(), null, 2), "application/json");
+    }
+
+    async function exportSql() {
+      await saveProject();
+      const response = await api(`/api/projects/${state.project.id}/export/sql`, { headers: { "Accept": "text/plain" } });
+      download(`${safeName(state.project.name)}.sql`, await response.text(), "text/sql");
+    }
+
+    async function exportPdf() {
+      await saveProject();
+      const result = await openModal({
+        title: "Export PDF",
+        message: "This prints the current canvas view at the current zoom. Choose a larger sheet for better readability when zoomed far out.",
+        confirmText: "Open Print View",
+        fields: [
+          { type: "select", name: "page_size", label: "Paper size", value: "arch_e", options: PDF_PAPER_OPTIONS.map(item => ({ value: item.value, label: item.label })) },
+          { type: "select", name: "orientation", label: "Orientation", value: "landscape", options: ["landscape", "portrait"] }
+        ]
+      });
+      if (!result.ok) return;
+      openCanvasPrintView(result.values.page_size || "arch_e", result.values.orientation || "landscape");
+    }
+
+    function openCanvasPrintView(pageSize, orientation) {
+      const paper = PDF_PAPER_OPTIONS.find(item => item.value === pageSize) || PDF_PAPER_OPTIONS.find(item => item.value === "arch_e");
+      const wrap = $("canvasWrap");
+      const canvas = $("canvas");
+      const sourceLeft = wrap.scrollLeft / state.zoom;
+      const sourceTop = wrap.scrollTop / state.zoom;
+      const clone = canvas.cloneNode(true);
+      clone.querySelectorAll(".table-card").forEach(card => {
+        const table = tableById(card.dataset.tableId);
+        const color = table?.color || "#14a4ab";
+        card.style.background = "#ffffff";
+        card.style.border = "1px solid #64748b";
+        card.style.boxShadow = "none";
+        const head = card.querySelector(".table-head");
+        if (head) {
+          head.style.background = color;
+          head.style.color = "#ffffff";
+          head.style.borderLeftColor = color;
+        }
+      });
+      clone.querySelectorAll("input, select, button").forEach(control => {
+        const span = document.createElement("span");
+        if (control.type === "checkbox") {
+          span.textContent = control.checked ? "Y" : "";
+        } else if (control.tagName === "SELECT") {
+          span.textContent = control.value;
+        } else {
+          span.textContent = control.value || control.textContent || "";
+        }
+        span.className = control.className;
+        span.style.cssText = getComputedStyle(control).cssText;
+        span.style.display = "block";
+        span.style.overflow = "hidden";
+        span.style.textOverflow = "ellipsis";
+        control.replaceWith(span);
+      });
+      clone.querySelectorAll(".table-tools, .resize").forEach(el => el.remove());
+      clone.style.transform = "";
+      clone.style.left = `${-sourceLeft}px`;
+      clone.style.top = `${-sourceTop}px`;
+      clone.style.width = `${PLANE_SIZE}px`;
+      clone.style.height = `${PLANE_SIZE}px`;
+      const pageWidth = orientation === "landscape" ? paper.height : paper.width;
+      const pageHeight = orientation === "landscape" ? paper.width : paper.height;
+      const pagePxWidth = orientation === "landscape" ? paper.pxHeight : paper.pxWidth;
+      const pagePxHeight = orientation === "landscape" ? paper.pxWidth : paper.pxHeight;
+      const sheetPad = 34;
+      const titleHeight = 53;
+      const sheetGap = 12;
+      const framePxWidth = pagePxWidth - sheetPad * 2;
+      const framePxHeight = pagePxHeight - sheetPad * 2 - titleHeight - sheetGap;
+      const viewportFit = Math.min(framePxWidth / wrap.clientWidth, framePxHeight / wrap.clientHeight);
+      const viewportLeft = (framePxWidth - wrap.clientWidth * viewportFit) / 2;
+      const viewportTop = (framePxHeight - wrap.clientHeight * viewportFit) / 2;
+      const previewFit = Math.min(1, 1400 / pagePxWidth, 900 / pagePxHeight);
+      const styleText = [...document.querySelectorAll("style")].map(style => style.textContent).join("\n");
+      const printWindow = window.open("", "_blank");
+      if (!printWindow) {
+        modalMessage("Print View Blocked", "Allow popups for this app, then try PDF export again.");
+        return;
+      }
+      printWindow.document.write(`
+        <!doctype html>
+        <html>
+        <head>
+          <title>${escapeHtml(state.project.name || "Database Map")} PDF</title>
+          <style>
+            ${styleText}
+            @page { size: ${pageWidth} ${pageHeight}; margin: 0; }
+            * { -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important; }
+            html, body { width: 100%; min-height: 100%; margin: 0; background: #e5e7eb; overflow: auto; }
+            body { color: #111827; font-family: "Segoe UI", Arial, sans-serif; }
+            .print-preview-wrap { min-height: 100vh; display: grid; place-items: center; padding: 24px; }
+            .print-preview-scale { width: ${pagePxWidth * previewFit}px; height: ${pagePxHeight * previewFit}px; }
+            .print-sheet { width: ${pagePxWidth}px; height: ${pagePxHeight}px; padding: ${sheetPad}px; display: grid; grid-template-rows: 1fr ${titleHeight}px; gap: ${sheetGap}px; background: #fff; box-shadow: 0 12px 36px rgba(15,23,42,.22); transform: scale(${previewFit}); transform-origin: 0 0; }
+            .print-frame { position: relative; overflow: hidden; border: 2px solid #243447; background: #fff; }
+            .print-viewport { position: absolute; left: ${viewportLeft}px; top: ${viewportTop}px; width: ${wrap.clientWidth}px; height: ${wrap.clientHeight}px; overflow: hidden; transform: scale(${viewportFit}); transform-origin: 0 0; }
+            .print-canvas { position: absolute; inset: 0; transform: scale(${state.zoom}); transform-origin: 0 0; }
+            .print-title { display: grid; grid-template-columns: 1fr 1.7in 1.2in; border: 2px solid #243447; color: #111827; }
+            .print-title > div { padding: .08in .12in; border-left: 1px solid #243447; }
+            .print-title > div:first-child { border-left: none; }
+            .print-title strong { display: block; font-size: 12pt; }
+            .print-title span { display: block; margin-top: .04in; font-size: 8pt; color: #4b5563; }
+            .canvas { background-color: #fff; }
+            .table-card { box-shadow: none !important; background: #fff !important; border: 1px solid #64748b !important; color: #111827 !important; }
+            .table-head { color: #fff !important; border-bottom: 1px solid rgba(15,23,42,.28) !important; }
+            .table-name, .group { color: inherit !important; }
+            .column { background: #fff !important; border: 1px solid #cbd5e1 !important; color: #111827 !important; }
+            .column.header-row { background: #f1f5f9 !important; color: #334155 !important; border-color: #cbd5e1 !important; }
+            .column span, .column select, .column input { color: #111827 !important; }
+            svg.lines path { stroke: #0891b2 !important; stroke-opacity: 1 !important; }
+            svg.lines text { fill: #475569 !important; }
+            .port, .table-tools, .resize { display: none !important; }
+            @media print {
+              html, body { width: ${pageWidth}; height: ${pageHeight}; background: #fff; overflow: hidden; }
+              .print-preview-wrap { display: block; width: ${pageWidth}; height: ${pageHeight}; padding: 0; }
+              .print-preview-scale { width: ${pageWidth}; height: ${pageHeight}; }
+              .print-sheet { width: ${pagePxWidth}px; height: ${pagePxHeight}px; box-shadow: none; transform: none; }
+            }
+          </style>
+        </head>
+        <body>
+          <div class="print-preview-wrap">
+            <div class="print-preview-scale">
+              <div class="print-sheet">
+                <div class="print-frame"><div class="print-viewport"><div class="print-canvas">${clone.outerHTML}</div></div></div>
+                <div class="print-title">
+                  <div><strong>${escapeHtml(state.project.name || "Database Map")}</strong><span>Current canvas view / ${Math.round(state.zoom * 1000) / 10}% zoom</span></div>
+                  <div><strong>${escapeHtml(paper.label)}</strong><span>${escapeHtml(orientation)}</span></div>
+                  <div><strong>${new Date().toLocaleDateString()}</strong><span>${state.project.tables.length} tables / ${state.project.relationships.length} relationships</span></div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </body>
+        </html>
+      `);
+      printWindow.document.close();
+      printWindow.focus();
+      setTimeout(() => printWindow.print(), 300);
+    }
+
+    function exportSvg() {
+      const clone = $("canvas").cloneNode(true);
+      const html = new XMLSerializer().serializeToString(clone);
+      const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${PLANE_SIZE}" height="${PLANE_SIZE}"><foreignObject width="100%" height="100%">${html}</foreignObject></svg>`;
+      download(`${safeName(state.project.name)}.svg`, svg, "image/svg+xml");
+    }
+
+    async function importJson(event) {
+      const file = event.target.files[0];
+      if (!file) return;
+      const payload = JSON.parse(await file.text());
+      const response = await api("/api/import/json", { method: "POST", body: JSON.stringify(payload) });
+      state.project = await response.json();
+      await loadProjects();
+      renderAll();
+    }
+
+    function download(name, content, type) {
+      const blob = new Blob([content], { type });
+      downloadBlob(name, blob);
+    }
+
+    function downloadBlob(name, blob) {
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = name;
+      a.click();
+      URL.revokeObjectURL(url);
+    }
+
+    function safeName(name) {
+      return (name || "database_map").toLowerCase().replace(/[^a-z0-9]+/g, "_").replace(/^_|_$/g, "");
+    }
+
+    function escapeHtml(value) {
+      return String(value ?? "").replace(/[&<>"']/g, ch => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#039;" }[ch]));
+    }
+
+    function escapeAttr(value) {
+      return escapeHtml(value).replace(/`/g, "&#096;");
+    }
+
+    init().catch(error => {
+      console.error(error);
+      modalMessage("Startup Error", "Database Map Designer failed to start: " + error.message);
+    });
+  </script>
+  <div id="conn-tooltip"></div>
+</body>
+</html>
