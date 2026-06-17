@@ -2845,15 +2845,27 @@
         .filter(Boolean);
       
       if (tables.length === 0) return;
+
+      // Capture relationships that exist solely between the selected tables
+      const selectedIdSet = new Set(tableIds.map(Number));
+      const internalRels = (state.project.relationships || []).filter(r =>
+        selectedIdSet.has(Number(r.source_table_id)) &&
+        selectedIdSet.has(Number(r.target_table_id))
+      );
+      state.clipboardRelationships = internalRels.map(r => JSON.parse(JSON.stringify(r)));
       
-      // Deep-clone tables with columns and indexes, but without IDs
+      // Deep-clone tables with columns and indexes.
+      // Keep _origId on each table/column so relationships can be remapped on paste.
       state.clipboard = tables.map(table => {
         const clone = JSON.parse(JSON.stringify(table));
+        clone._origId = Number(clone.id);
         delete clone.id;
         
-        // Remove IDs from columns and indexes
         if (clone.columns) {
-          clone.columns.forEach(col => delete col.id);
+          clone.columns.forEach(col => {
+            col._origId = Number(col.id);
+            delete col.id;
+          });
         }
         if (clone.indexes) {
           clone.indexes.forEach(idx => delete idx.id);
@@ -2924,11 +2936,23 @@
       if (!state.project || !state.clipboard || state.clipboard.length === 0) return;
 
       const newTableIds = [];
+      const tableIdMap = {};   // origTableId → newTableId
+      const columnIdMap = {};  // origColumnId → newColumnId
+
       for (const tableTemplate of state.clipboard) {
         // Create a new table with offset position to avoid overlap
         const tableData = { ...tableTemplate };
         tableData.x = (tableTemplate.x || 120) + 60;
         tableData.y = (tableTemplate.y || 120) + 60;
+        // Strip the helper field before sending to server
+        delete tableData._origId;
+        if (tableData.columns) {
+          tableData.columns = tableData.columns.map(col => {
+            const c = { ...col };
+            delete c._origId;
+            return c;
+          });
+        }
         
         // Update project with the new table
         const updatedProject = { ...state.project };
@@ -2944,11 +2968,50 @@
           const projectData = await response.json();
           state.project = projectData;
           const newest = projectData.tables[projectData.tables.length - 1];
-          if (newest) newTableIds.push(Number(newest.id));
+          if (newest) {
+            newTableIds.push(Number(newest.id));
+            // Build ID maps for relationship remapping
+            if (tableTemplate._origId != null) {
+              tableIdMap[tableTemplate._origId] = Number(newest.id);
+              (tableTemplate.columns || []).forEach((col, i) => {
+                if (col._origId != null && newest.columns[i]) {
+                  columnIdMap[col._origId] = Number(newest.columns[i].id);
+                }
+              });
+            }
+          }
         }
       }
 
+      // Recreate relationships that existed between the copied tables
+      if (state.clipboardRelationships && state.clipboardRelationships.length > 0) {
+        let addedRel = false;
+        for (const rel of state.clipboardRelationships) {
+          const newSrcTable  = tableIdMap[Number(rel.source_table_id)];
+          const newTgtTable  = tableIdMap[Number(rel.target_table_id)];
+          const newSrcColumn = columnIdMap[Number(rel.source_column_id)];
+          const newTgtColumn = columnIdMap[Number(rel.target_column_id)];
+          if (newSrcTable && newTgtTable && newSrcColumn && newTgtColumn) {
+            state.project.relationships.push({
+              id: tempId(),
+              source_table_id: newSrcTable,
+              source_column_id: newSrcColumn,
+              target_table_id: newTgtTable,
+              target_column_id: newTgtColumn,
+              cardinality: rel.cardinality,
+              on_delete: rel.on_delete,
+              on_update: rel.on_update,
+              label: rel.label || "",
+              notes: rel.notes || ""
+            });
+            addedRel = true;
+          }
+        }
+        if (addedRel) await saveProject();
+      }
+
       state.selectedTableId = newTableIds.length > 0 ? newTableIds[0] : null;
+      state.selectedTableIds = [...newTableIds];
       state.selectedShapeIds = [];
       state.selectedRelId = null;
       markDirty();
